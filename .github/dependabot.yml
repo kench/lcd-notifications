@@ -3,9 +3,10 @@
 # Commits (chore(deps): ..., ci(deps): ...), which CI checks.
 version: 2
 updates:
-  # vcpkg: bumps vcpkg.json's builtin-baseline, which is also the vcpkg commit
-  # tools/fetch-vcpkg.sh checks out. A bump that changes a port's version needs
-  # sbom.cdx.json regenerated (the SBOM workflow says so).
+  # vcpkg: bumps vcpkg.json's builtin-baseline to the newest vcpkg release tag;
+  # it's also the vcpkg commit tools/fetch-vcpkg.sh checks out. Keep the
+  # baseline on a release tag's commit (CONTRIBUTING.md). A bump that changes a
+  # port's version needs sbom.cdx.json regenerated (the SBOM workflow says so).
   - package-ecosystem: vcpkg
     directory: /
     schedule:

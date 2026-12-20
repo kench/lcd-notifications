@@ -58,7 +58,13 @@ in `CMakeLists.txt`.
 
 vcpkg in manifest mode: `vcpkg.json` lists the ports and pins them with
 `builtin-baseline`, which is also the vcpkg commit `tools/fetch-vcpkg.sh`
-checks out. Dependabot bumps it weekly. When the ports or the version change,
+checks out. The baseline is always the commit of a **vcpkg release tag**
+(such as `2026.10.16`), not a commit on vcpkg's master branch: Dependabot
+only follows release tags, and from a master commit it would "update" back
+to the latest release. Dependabot checks weekly and opens a pull request
+when vcpkg publishes a release.
+
+When the ports or the version change (a Dependabot bump included),
 regenerate the SBOM in the same pull request (the SBOM workflow checks it):
 
 ```bash
