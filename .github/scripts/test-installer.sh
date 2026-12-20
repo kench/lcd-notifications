@@ -40,8 +40,19 @@ running && fail "the installer didn't close the running app"
 test -f "$exe" || fail "missing after the upgrade"
 
 echo "Uninstall"
-# _?= runs the uninstaller in place, so this waits for it to finish.
-"$dir/uninstall.exe" //S "_?=$(cygpath -w "$dir")"
-test -f "$exe" && fail "still installed"
+# As Settings > Apps runs it (QuietUninstallString). The uninstaller copies
+# itself to %TEMP% and returns at once, so wait for it. (Running it in place
+# with _?= would wait, but NSIS needs that argument unquoted, and Git Bash
+# quotes it because the folder's name has a space.)
+"$dir/uninstall.exe" //S
+for _ in $(seq 60); do
+  if ! test -e "$exe" && ! reg query "$key" >/dev/null 2>&1; then
+    break
+  fi
+  sleep 0.5
+done
+test -e "$exe" && fail "still installed"
 reg query "$key" >/dev/null 2>&1 && fail "uninstall entry left behind"
+test -e "$(cygpath -u "$APPDATA")/Microsoft/Windows/Start Menu/Programs/LCD Notifications.lnk" &&
+  fail "Start menu shortcut left behind"
 echo "OK"
