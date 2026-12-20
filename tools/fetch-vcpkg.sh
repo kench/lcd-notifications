@@ -1,7 +1,8 @@
 #!/bin/sh
 # Puts vcpkg in vendor/vcpkg at the commit vcpkg.json's "builtin-baseline"
-# names, and bootstraps it. That commit is both the tool and the port
-# versions, so a Dependabot bump of the baseline updates everything at once.
+# names (a vcpkg release tag's commit), and bootstraps it. That commit is both
+# the tool and the port versions, so a Dependabot bump of the baseline updates
+# everything at once.
 #
 # Run from anywhere (CI runs it on Linux and in Git Bash on Windows). Only that
 # one commit is fetched; run it again after the baseline changes.

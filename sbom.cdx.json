@@ -22,13 +22,13 @@
       "type": "library",
       "bom-ref": "ixwebsocket",
       "name": "ixwebsocket",
-      "version": "13.0.0",
+      "version": "12.0.1",
       "licenses": [
         {
           "expression": "BSD-3-Clause"
         }
       ],
-      "purl": "pkg:vcpkg/ixwebsocket@13.0.0",
+      "purl": "pkg:vcpkg/ixwebsocket@12.0.1",
       "externalReferences": [
         {
           "type": "website",
@@ -51,6 +51,24 @@
         {
           "type": "website",
           "url": "https://github.com/nlohmann/json"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "zlib",
+      "name": "zlib",
+      "version": "1.3.2#2",
+      "licenses": [
+        {
+          "expression": "Zlib"
+        }
+      ],
+      "purl": "pkg:vcpkg/zlib@1.3.2",
+      "externalReferences": [
+        {
+          "type": "website",
+          "url": "https://www.zlib.net/"
         }
       ]
     },
@@ -81,6 +99,7 @@
       "dependsOn": [
         "ixwebsocket",
         "nlohmann-json",
+        "zlib",
         "openmoji"
       ]
     }

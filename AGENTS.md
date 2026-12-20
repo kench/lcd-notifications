@@ -34,8 +34,9 @@ Notes for coding agents. What the app is and its roadmap are in
 ## Traps
 
 - **Windows-only code isn't seen by the Linux job.** clang-tidy and coverage skip `src/windows/`; only MSVC `/W4 /WX` checks it. Keep logic out of it, in `lcdn_core`, where tests reach it.
-- **ixwebsocket is built without TLS** (`"default-features": false`): obs-websocket only speaks `ws://`. Turning TLS on adds mbedTLS on Windows and OpenSSL on Linux.
+- **ixwebsocket is built without TLS** (`"default-features": false`): obs-websocket only speaks `ws://`. Turning TLS on adds mbedTLS on Windows and OpenSSL on Linux. Boson uses 13.0.0 (an override, to match its Flatpak); this repo takes whatever the release baseline has.
 - **Static linking on Windows:** `CMakeLists.txt` picks the `x64-windows-static` triplet and the static MSVC runtime before `project()`. A new port must build statically.
+- **The vcpkg baseline is a release tag's commit** (`2026.10.16` now: ixwebsocket 12.0.1, which needs zlib). Dependabot follows release tags only; a master commit makes it propose a downgrade to the latest release (that was PR #2). Need a port newer than the latest release? Discuss it first: it means leaving Dependabot's updates.
 - **vcpkg binary caches** are keyed on `vcpkg.json` per job (`vcpkg-linux-…`, `vcpkg-windows-…`); the release and SBOM workflows only read them.
 - Clang's `-Wmissing-designated-field-initializers` (via clang-tidy): name every field in a designated initializer, `Packet{.type = 0x80, .data = {}}`. A braced initializer inside `assert()` needs extra parentheses.
 - clang-format sorts a test's own header (`options.h` for `test/options.cc`) first; `#undef NDEBUG` stays the first line.
