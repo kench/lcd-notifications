@@ -23,10 +23,37 @@ Skeleton (version 0.1.0). It has:
 2. **Custom messages:** presets in `settings.json`, picked from the tray menu,
    and a `lcdctl` command that sends a message over a named pipe (for
    scripts, Stream Deck and Task Scheduler).
-3. **OBS Studio:** obs-websocket 5 (`ws://localhost:4455`) with
-   password authentication (password in Windows Credential Manager), stream
-   and recording state on the display and LEDs, and start/stop from the
-   keypad with a confirmation step.
+3. ~~**OBS Studio:**~~ done: see below.
+
+## OBS Studio
+
+The app connects to OBS Studio 28 or later through its WebSocket server, and
+keeps trying while OBS isn't running.
+
+1. In OBS: **Tools → WebSocket Server Settings**, tick **Enable WebSocket
+   server**, and click **Show Connect Info** for the port and password.
+2. In the app: right-click the tray icon, **OBS connection...**, and enter
+   them. The password is kept in Windows Credential Manager
+   (`LcdNotifications:OBS`), never in a file; the dialog never shows it again.
+   Host and port are in `HKEY_CURRENT_USER\Software\LcdNotifications\OBS`.
+
+The display then shows:
+
+```
+OBS connected
+Stream LIVE 01:23:45
+Record REC  00:10:02
+Up:stream Down:rec
+```
+
+LED 1 is the stream and LED 2 the recording: red while on, amber while
+starting, stopping, reconnecting or paused. LED 3 is green while connected to
+OBS and red if OBS turned the password down; LED 0 stays green while the app
+runs.
+
+From the keypad: **Up** asks to start (or end) the stream and **Down** the
+recording; **Enter** confirms, **X** cancels, and the question goes away by
+itself after 5 seconds.
 
 ## Building
 

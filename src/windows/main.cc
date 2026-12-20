@@ -1,9 +1,11 @@
 // The Windows app: a notification-area (tray) icon with a menu. It owns no
 // visible window; a hidden one receives the icon's messages.
 //
-// A DisplayWorker keeps the CFA635 or CFA835 showing the app's name and
-// status, and finds the display again after an unplug or sleep. Next: custom
-// messages, then the OBS WebSocket client.
+// A DisplayWorker keeps the CFA635 or CFA835 up to date, and finds it again
+// after an unplug or sleep. An obs::Client follows OBS Studio over its
+// WebSocket server: the display shows the stream and recording, and the
+// keypad starts and stops them (ObsPanel). Both run on their own threads and
+// post messages to the hidden window; everything else runs on this thread.
 
 #include <windows.h>
 // After windows.h, which these need.
@@ -14,11 +16,16 @@
 #include <cstdlib>
 #include <cwchar>
 #include <memory>
+#include <optional>
 #include <string>
+#include <string_view>
 
 #include "display-worker.h"
+#include "obs-panel.h"
+#include "obs/client.h"
 #include "options.h"
 #include "windows/display-finder.h"
+#include "windows/obs-settings.h"
 #include "windows/resource.h"
 
 namespace {
@@ -31,15 +38,27 @@ constexpr wchar_t kSingleInstanceMutex[] = L"Local\\LcdNotifications";
 constexpr UINT kTrayMessage = WM_APP + 1;
 // Posted by the display worker's thread: it has events for TakeEvents().
 constexpr UINT kDisplayMessage = WM_APP + 2;
+// Posted by the OBS client's thread: its status changed.
+constexpr UINT kObsMessage = WM_APP + 3;
 constexpr UINT kTrayIconId = 1;
 constexpr UINT_PTR kQuitTimerId = 1;
+// Every second: OBS's timecodes, and prompts that have waited too long.
+constexpr UINT_PTR kObsTimerId = 2;
+constexpr UINT kObsTimerMs = 1000;
 
-enum MenuCommand : UINT { kMenuVersion = 1, kMenuDisplay, kMenuQuit };
+enum MenuCommand : UINT {
+  kMenuVersion = 1,
+  kMenuDisplay,
+  kMenuObsStatus,
+  kMenuObsSettings,
+  kMenuQuit,
+};
 
 // The top LED (0) while the app runs: green.
 constexpr lcdn::LedColor kRunningLed{.red = 0, .green = 100};
 
 struct TrayApp {
+  HINSTANCE instance = nullptr;
   HWND window = nullptr;
   HICON icon = nullptr;
   // Explorer broadcasts this after it restarts; the icon must be added again.
@@ -47,6 +66,8 @@ struct TrayApp {
   std::unique_ptr<lcdn::DisplayWorker> display;
   // For the tooltip and the menu: where the display is, or that it isn't.
   std::wstring display_status = L"Looking for the display";
+  std::unique_ptr<lcdn::obs::Client> obs;
+  lcdn::ObsPanel obs_panel;
 };
 
 std::wstring Widen(const std::string& ascii) {
@@ -73,13 +94,21 @@ NOTIFYICONDATAW IconData(const TrayApp& app) {
   return data;
 }
 
+std::wstring ObsStatusText(const TrayApp& app) {
+  return app.obs ? Widen(lcdn::ObsSummary(app.obs->status())) : L"";
+}
+
+std::wstring TooltipText(const TrayApp& app) {
+  return std::wstring(kAppName) + L"\n" + app.display_status + L"\n" +
+         ObsStatusText(app);
+}
+
 bool AddTrayIcon(const TrayApp& app) {
   NOTIFYICONDATAW data = IconData(app);
   data.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP | NIF_SHOWTIP;
   data.uCallbackMessage = kTrayMessage;
   data.hIcon = app.icon;
-  const std::wstring tip = std::wstring(kAppName) + L"\n" + app.display_status;
-  wcsncpy_s(data.szTip, tip.c_str(), _TRUNCATE);
+  wcsncpy_s(data.szTip, TooltipText(app).c_str(), _TRUNCATE);
   if (!Shell_NotifyIconW(NIM_ADD, &data)) {
     return false;
   }
@@ -91,13 +120,45 @@ bool AddTrayIcon(const TrayApp& app) {
 void UpdateTooltip(const TrayApp& app) {
   NOTIFYICONDATAW data = IconData(app);
   data.uFlags = NIF_TIP | NIF_SHOWTIP;
-  const std::wstring tip = std::wstring(kAppName) + L"\n" + app.display_status;
-  wcsncpy_s(data.szTip, tip.c_str(), _TRUNCATE);
+  wcsncpy_s(data.szTip, TooltipText(app).c_str(), _TRUNCATE);
   Shell_NotifyIconW(NIM_MODIFY, &data);
 }
 
+// What the display shows while the app runs with OBS off.
+void ShowRunning(lcdn::DisplayWorker& display) {
+  display.SetRow(0, "LCD Notifications");
+  display.SetRow(1, "v" LCDN_VERSION);
+  display.SetRow(2, "");
+  display.SetRow(3, "Ready");
+  for (int led = 1; led < lcdn::cfa635::kLedCount; ++led) {
+    display.SetLed(led, {.red = 0, .green = 0});
+  }
+  display.SetLed(0, kRunningLed);
+}
+
+// Puts OBS's state on the display and in the tooltip.
+void ShowObs(TrayApp& app) {
+  if (!app.display || !app.obs) {
+    return;
+  }
+  const lcdn::obs::Status status = app.obs->status();
+  app.obs_panel.Expire(status, lcdn::ObsPanel::Clock::now());
+  if (status.connection == lcdn::obs::Connection::kOff) {
+    ShowRunning(*app.display);
+  } else {
+    const lcdn::ObsFrame frame = RenderObs(status, app.obs_panel.prompt());
+    for (int row = 0; row < lcdn::cfa635::kRows; ++row) {
+      app.display->SetRow(row, frame.rows[static_cast<size_t>(row)]);
+    }
+    for (size_t led = 0; led < frame.leds.size(); ++led) {
+      app.display->SetLed(static_cast<int>(led) + 1, frame.leds[led]);
+    }
+  }
+  UpdateTooltip(app);
+}
+
 // Reads the display worker's events: connections change the status shown in
-// the tooltip and menu. Key presses aren't used yet.
+// the tooltip and menu; key presses go to the OBS panel.
 void HandleDisplayEvents(TrayApp& app) {
   if (!app.display) {
     return;
@@ -111,19 +172,17 @@ void HandleDisplayEvents(TrayApp& app) {
         app.display_status = L"Looking for the display";
         break;
       case lcdn::DisplayEvent::Type::kKey:
+        if (app.obs) {
+          if (const std::optional<std::string_view> request =
+                  app.obs_panel.OnKey(event.key, app.obs->status(),
+                                      lcdn::ObsPanel::Clock::now())) {
+            app.obs->Request(*request);
+          }
+        }
         break;
     }
   }
-  UpdateTooltip(app);
-}
-
-// What the display shows while the app runs.
-void ShowRunning(lcdn::DisplayWorker& display) {
-  display.SetRow(0, "LCD Notifications");
-  display.SetRow(1, "v" LCDN_VERSION);
-  display.SetRow(2, "");
-  display.SetRow(3, "Ready");
-  display.SetLed(0, kRunningLed);
+  ShowObs(app);
 }
 
 // What it's left showing after the app quits.
@@ -132,7 +191,9 @@ void ShowStopped(lcdn::DisplayWorker& display) {
   display.SetRow(1, "");
   display.SetRow(2, "");
   display.SetRow(3, "Not running");
-  display.SetLed(0, {.red = 0, .green = 0});
+  for (int led = 0; led < lcdn::cfa635::kLedCount; ++led) {
+    display.SetLed(led, {.red = 0, .green = 0});
+  }
 }
 
 void RemoveTrayIcon(const TrayApp& app) {
@@ -149,6 +210,10 @@ void ShowMenu(const TrayApp& app, int x, int y) {
               L"LCD Notifications " LCDN_VERSION_W);
   AppendMenuW(menu, MF_STRING | MF_GRAYED, kMenuDisplay,
               app.display_status.c_str());
+  const std::wstring obs_status = ObsStatusText(app);
+  AppendMenuW(menu, MF_STRING | MF_GRAYED, kMenuObsStatus, obs_status.c_str());
+  AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+  AppendMenuW(menu, MF_STRING, kMenuObsSettings, L"OBS connection...");
   AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
   AppendMenuW(menu, MF_STRING, kMenuQuit, L"Quit");
   // Without this the menu doesn't close when the user clicks elsewhere.
@@ -184,17 +249,33 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wparam,
     case WM_COMMAND:
       if (LOWORD(wparam) == kMenuQuit) {
         DestroyWindow(window);
+      } else if (LOWORD(wparam) == kMenuObsSettings && app->obs &&
+                 lcdn::windows::EditObsSettings(app->instance, window)) {
+        app->obs->Start(lcdn::windows::LoadObsSettings());
       }
       return 0;
     case kDisplayMessage:
       HandleDisplayEvents(*app);
       return 0;
+    case kObsMessage:
+      ShowObs(*app);
+      return 0;
     case WM_TIMER:
       if (wparam == kQuitTimerId) {
         DestroyWindow(window);
+      } else if (wparam == kObsTimerId && app->obs) {
+        const lcdn::obs::Status status = app->obs->status();
+        if (status.stream.active || status.record.active) {
+          app->obs->PollStatus();
+        }
+        ShowObs(*app);
       }
       return 0;
     case WM_DESTROY:
+      KillTimer(window, kObsTimerId);
+      if (app->obs) {
+        app->obs->Stop();
+      }
       if (app->display) {
         // Stop() sends the goodbye, then closes the port.
         ShowStopped(*app->display);
@@ -241,6 +322,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE /*previous*/,
   }
 
   TrayApp app;
+  app.instance = instance;
   // The small size is the notification area's.
   app.icon = LoadAppIcon(instance, LIM_SMALL);
   HICON large_icon = LoadAppIcon(instance, LIM_LARGE);
@@ -275,6 +357,11 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE /*previous*/,
       [window] { PostMessageW(window, kDisplayMessage, 0, 0); });
   ShowRunning(*app.display);
   app.display->Start();
+
+  app.obs = std::make_unique<lcdn::obs::Client>(
+      [window] { PostMessageW(window, kObsMessage, 0, 0); });
+  app.obs->Start(lcdn::windows::LoadObsSettings());
+  SetTimer(app.window, kObsTimerId, kObsTimerMs, nullptr);
 
   const UINT quit_after_ms =
       lcdn::ParseQuitAfterMs(std::getenv(lcdn::kQuitAfterMsEnv));
