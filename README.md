@@ -1,7 +1,7 @@
 # LCD Notifications
 
-A Windows notification-area app that drives a Crystalfontz **CFA635** (20×4
-character LCD, six-key keypad, four two-colour LEDs) over USB, to show your
+A Windows notification-area app that drives a Crystalfontz **CFA835** or
+**CFA635** (20×4 text, six-key keypad, four two-colour LEDs) over USB, to show your
 own messages and the state of OBS Studio, and to control OBS from the keypad.
 
 ## Status
@@ -16,7 +16,7 @@ Skeleton (version 0.1.0). It has:
 
 ## Roadmap
 
-1. ~~**Display connection:**~~ done: the app finds the CFA635's COM port by
+1. ~~**Display connection:**~~ done: the app finds the display's COM port by
    its USB hardware ID, checks it with Get Version, shows its name and status,
    lights the top LED green, and finds the display again after an unplug or
    sleep.

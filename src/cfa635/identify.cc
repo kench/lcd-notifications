@@ -1,6 +1,7 @@
 #include "cfa635/identify.h"
 
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <optional>
 #include <string>
@@ -13,7 +14,9 @@ namespace lcdn::cfa635 {
 
 namespace {
 
-constexpr std::string_view kVersionPrefix = "CFA635:";
+// The models whose protocol this app speaks.
+constexpr std::array<std::string_view, 2> kVersionPrefixes = {"CFA635:",
+                                                              "CFA835:"};
 
 std::string Upper(std::string_view text) {
   std::string upper(text);
@@ -37,10 +40,12 @@ std::optional<std::string> Identify(Session& session) {
     return std::nullopt;
   }
   std::string version(result.response.data.begin(), result.response.data.end());
-  if (!version.starts_with(kVersionPrefix)) {
-    return std::nullopt;
+  for (const std::string_view prefix : kVersionPrefixes) {
+    if (version.starts_with(prefix)) {
+      return version;
+    }
   }
-  return version;
+  return std::nullopt;
 }
 
 }  // namespace lcdn::cfa635

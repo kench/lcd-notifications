@@ -19,7 +19,7 @@ constexpr lcdn::cfa635::SessionOptions kFast{
     .timeout = std::chrono::milliseconds(20), .attempts = 2};
 
 void TestHardwareIds() {
-  // The owner's CFA635, as Device Manager shows it.
+  // The owner's CFA835, as Device Manager shows it.
   assert(IsCfa635HardwareId("USB\\VID_223B&PID_0005"));
   assert(IsCfa635HardwareId("USB\\VID_223B&PID_000B&REV_0100"));
   assert(IsCfa635HardwareId("usb\\vid_223b&pid_0002"));
@@ -43,6 +43,16 @@ void TestIdentify() {
   assert(*version == "CFA635:h1.5,u2.6");
 }
 
+void TestCfa835IsIdentified() {
+  FakeCfa635 display;
+  display.set_version("CFA835:h2.0,f1.7");
+  const std::unique_ptr<lcdn::cfa635::Transport> transport = display.Connect();
+  lcdn::cfa635::Session session(*transport, nullptr, kFast);
+  const std::optional<std::string> version = lcdn::cfa635::Identify(session);
+  assert(version.has_value());
+  assert(*version == "CFA835:h2.0,f1.7");
+}
+
 void TestOtherModelIsNotIdentified() {
   FakeCfa635 display;
   display.set_version("CFA633:h1.4,k1.8");
@@ -64,6 +74,7 @@ void TestSilentPortIsNotIdentified() {
 int main() {
   TestHardwareIds();
   TestIdentify();
+  TestCfa835IsIdentified();
   TestOtherModelIsNotIdentified();
   TestSilentPortIsNotIdentified();
   return 0;
