@@ -65,15 +65,13 @@ panel by the volume flyout, whichever app it is (the Spotify app, a browser,
 VLC, Media Player...). Nothing needs setting up and no account is used.
 
 ```
-> Spotify  1:23/3:45
+▶ Spotify  1:23/3:45
 Halo
-Beyonce
+Beyoncé
 I Am... Sasha Fierce
 ```
 
-`>` is playing, `||` paused. Titles longer than the row scroll. Accents are
-dropped (é is e), and characters with no ASCII form (other scripts, emoji)
-show as `?`.
+`▶` is playing, `||` paused. Titles longer than the row scroll.
 
 From the keypad: **Enter** plays or pauses, **Up** goes back a track,
 **Down** skips to the next, as far as the player allows.
@@ -81,6 +79,26 @@ From the keypad: **Enter** plays or pauses, **Up** goes back a track,
 **Left** and **Right** switch between Now Playing and OBS (when OBS is set
 up). The OBS page comes up by itself when a stream or recording starts, and
 Now Playing comes back when both have ended. OBS's LEDs show on both pages.
+
+## Characters
+
+The display has its own character set: ASCII, most Western European letters
+(é, ü, ñ, å, ø, ß, Ç...), some Czech, Slovak and Turkish ones (š, ž, č, ř,
+ğ, ş, ı), Greek capitals and a few lower case, and symbols such as ½ ± µ £
+¥ “ ” ← → ▶ ♪ ♥. Other accented letters lose their accent (â is a), and
+what has no form there (Japanese, Cyrillic, emoji...) shows as `?`.
+
+To check it on your display, choose **Character test** in the tray menu. For
+30 seconds the display shows:
+
+```
+$@[\]^_{|}~ ok
+ÄÖÜÅÆÇÉÑØß äöüåæçéñø
+àáèêìíòóôùú ŠŽČřğşı
+ΔΣΩαπ½±µ£¥ ▶♪♥→“”...
+```
+
+If a character looks wrong, please open an issue with a photo.
 
 ## OBS Studio
 

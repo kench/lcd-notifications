@@ -85,9 +85,9 @@ std::optional<std::string_view> Fold(char32_t c) {
   }
 }
 
-// Decodes the UTF-8 sequence at text[*i], advancing *i past it. Malformed
-// bytes decode as nullopt, one at a time.
-std::optional<char32_t> Decode(std::string_view text, size_t* i) {
+}  // namespace
+
+std::optional<char32_t> DecodeUtf8(std::string_view text, size_t* i) {
   const auto lead = static_cast<uint8_t>(text[*i]);
   ++*i;
   size_t extra = 0;
@@ -118,14 +118,12 @@ std::optional<char32_t> Decode(std::string_view text, size_t* i) {
   return c;
 }
 
-}  // namespace
-
 std::string FoldToAscii(std::string_view text) {
   std::string out;
   out.reserve(text.size());
   size_t i = 0;
   while (i < text.size()) {
-    const std::optional<char32_t> c = Decode(text, &i);
+    const std::optional<char32_t> c = DecodeUtf8(text, &i);
     if (c && *c >= 0x20 && *c < 0x7F) {
       out.push_back(static_cast<char>(*c));
     } else if (const std::optional<std::string_view> folded =

@@ -85,6 +85,9 @@ class DisplayWorker {
   // Sets what row `row` (0-3) shows: UTF-8, fitted with cfa635::FitRow().
   // Ignored for a row out of range.
   void SetRow(int row, std::string_view text);
+  // The same, with text already in the display's character set (from
+  // cfa635::ToCgrom()).
+  void SetDisplayRow(int row, std::string_view bytes);
   // Sets LED `led` (0 is the top one, 3 the bottom). Ignored if out of range;
   // brightness is clamped to 0-100.
   void SetLed(int led, LedColor color);

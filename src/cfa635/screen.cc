@@ -5,7 +5,7 @@
 #include <string_view>
 #include <vector>
 
-#include "cfa635/ascii.h"
+#include "cfa635/charset.h"
 #include "cfa635/packet.h"
 
 namespace lcdn::cfa635 {
@@ -26,7 +26,11 @@ Screen BlankScreen() {
 }
 
 std::string FitRow(std::string_view text) {
-  std::string row = FoldToAscii(text);
+  return FitDisplayRow(ToCgrom(text));
+}
+
+std::string FitDisplayRow(std::string_view bytes) {
+  std::string row(bytes.substr(0, kColumnCount));
   row.resize(kColumnCount, ' ');
   return row;
 }

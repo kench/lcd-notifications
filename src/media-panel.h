@@ -13,9 +13,9 @@
 
 namespace lcdn {
 
-// `text` (ASCII) in a window `width` wide. Text that fits is padded with
-// spaces; longer text waits kMarqueeHold, then scrolls left one character
-// per kMarqueeStep until it's back at its start, and again.
+// `text` (display bytes, from cfa635::ToCgrom()) in a window `width` wide. Text
+// that fits is padded with spaces; longer text waits kMarqueeHold, then scrolls
+// left one character per kMarqueeStep until it's back at its start, and again.
 inline constexpr std::chrono::milliseconds kMarqueeHold{2000};
 inline constexpr std::chrono::milliseconds kMarqueeStep{300};
 std::string Marquee(std::string_view text, size_t width,
@@ -25,7 +25,7 @@ std::string Marquee(std::string_view text, size_t width,
 // of the player: Enter plays or pauses, Up goes to the previous track, Down
 // to the next. (Left and Right switch pages: see Pager.)
 //
-//   > Spotify  1:23/3:45
+//   ▶ Spotify  1:23/3:45
 //   Title, scrolling if it's long
 //   Artist
 //   Album
@@ -33,8 +33,9 @@ class MediaPanel {
  public:
   using Clock = media::Clock;
 
-  // The rows for `playing` at `now`. Long text scrolls, from the start
-  // again when the track changes.
+  // The rows for `playing` at `now`, in the display's character set (for
+  // DisplayWorker::SetDisplayRow()). Long text scrolls, from the start again
+  // when the track changes.
   std::array<std::string, cfa635::kRows> Render(
       const std::optional<media::NowPlaying>& playing, Clock::time_point now);
 

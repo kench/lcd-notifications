@@ -25,6 +25,7 @@
 #include <string>
 #include <string_view>
 
+#include "cfa635/charset.h"
 #include "display-worker.h"
 #include "media-panel.h"
 #include "media/now-playing.h"
@@ -68,6 +69,7 @@ enum MenuCommand : UINT {
   kMenuMediaStatus,
   kMenuObsSettings,
   kMenuStartAtSignIn,
+  kMenuCharsetTest,
   kMenuQuit,
 };
 
@@ -88,7 +90,12 @@ struct TrayApp {
   std::unique_ptr<lcdn::windows::MediaWatcher> media;
   lcdn::MediaPanel media_panel;
   lcdn::Pager pager;
+  // The character test (tray menu) shows until then.
+  std::chrono::steady_clock::time_point charset_test_until;
 };
+
+// How long the character test stays on the display.
+constexpr std::chrono::seconds kCharsetTestTime{30};
 
 std::wstring Widen(const std::string& ascii) {
   return {ascii.begin(), ascii.end()};
@@ -200,12 +207,21 @@ void Render(TrayApp& app) {
       obs_frame = RenderObs(status, app.obs_panel.prompt());
     }
   }
-  const std::array<std::string, lcdn::cfa635::kRows> rows =
-      CurrentPage(app) == lcdn::Page::kObs && obs_frame
-          ? obs_frame->rows
-          : app.media_panel.Render(NowPlaying(app), now);
-  for (int row = 0; row < lcdn::cfa635::kRows; ++row) {
-    app.display->SetRow(row, rows[static_cast<size_t>(row)]);
+  if (now < app.charset_test_until) {
+    const auto rows = lcdn::cfa635::CharsetTestRows();
+    for (int row = 0; row < lcdn::cfa635::kRows; ++row) {
+      app.display->SetRow(row, rows[static_cast<size_t>(row)]);
+    }
+  } else if (CurrentPage(app) == lcdn::Page::kObs && obs_frame) {
+    for (int row = 0; row < lcdn::cfa635::kRows; ++row) {
+      app.display->SetRow(row, obs_frame->rows[static_cast<size_t>(row)]);
+    }
+  } else {
+    // Already in the display's character set.
+    const auto rows = app.media_panel.Render(NowPlaying(app), now);
+    for (int row = 0; row < lcdn::cfa635::kRows; ++row) {
+      app.display->SetDisplayRow(row, rows[static_cast<size_t>(row)]);
+    }
   }
   for (int led = 1; led < lcdn::cfa635::kLedCount; ++led) {
     app.display->SetLed(led, obs_frame
@@ -295,6 +311,7 @@ void ShowMenu(const TrayApp& app, int x, int y) {
       menu,
       MF_STRING | (lcdn::windows::StartsAtSignIn() ? MF_CHECKED : MF_UNCHECKED),
       kMenuStartAtSignIn, L"Start at sign-in");
+  AppendMenuW(menu, MF_STRING, kMenuCharsetTest, L"Character test");
   AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
   AppendMenuW(menu, MF_STRING, kMenuQuit, L"Quit");
   // Without this the menu doesn't close when the user clicks elsewhere.
@@ -352,6 +369,10 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wparam,
     case WM_COMMAND:
       if (LOWORD(wparam) == kMenuQuit) {
         DestroyWindow(window);
+      } else if (LOWORD(wparam) == kMenuCharsetTest) {
+        app->charset_test_until =
+            std::chrono::steady_clock::now() + kCharsetTestTime;
+        Render(*app);
       } else if (LOWORD(wparam) == kMenuStartAtSignIn) {
         if (!lcdn::windows::SetStartAtSignIn(
                 !lcdn::windows::StartsAtSignIn())) {

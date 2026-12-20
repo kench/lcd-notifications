@@ -120,32 +120,32 @@ void TestRender() {
 
   NowPlaying song = Song();
   rows = panel.Render(song, kStart);
-  assert(rows[0] == "> Spotify  1:23/3:45");
+  // In the display's character set: ▶ and é are the CGROM's.
+  assert(rows[0] == "\x10 Spotify  1:23/3:45");
   assert(rows[1] == "Halo                ");
-  // Accents dropped.
-  assert(rows[2] == "Beyonce             ");
+  assert(rows[2] == "Beyonc\xA5             ");
   assert(rows[3] == "I Am... Sasha Fierce");
   rows = panel.Render(song, kStart + seconds{10});
-  assert(rows[0] == "> Spotify  1:33/3:45");
+  assert(rows[0] == "\x10 Spotify  1:33/3:45");
 
   song.state = PlaybackState::kPaused;
-  assert(panel.Render(song, kStart)[0] == "|| Spotify 1:23/3:45");
+  assert(panel.Render(song, kStart)[0] == "\xFE\xFE Spotify 1:23/3:45");
   song.state = PlaybackState::kChanging;
   assert(panel.Render(song, kStart)[0] == ".. Spotify 1:23/3:45");
   song.state = PlaybackState::kStopped;
   song.position.reset();
-  assert(panel.Render(song, kStart)[0] == "[] Spotify          ");
+  assert(panel.Render(song, kStart)[0] == "\xDC Spotify           ");
 
   // Without a length, only the position; a long player name is cut to fit.
   song = Song();
   song.app_id = "AVeryLongPlayerNameIndeed.exe";
   song.duration.reset();
-  assert(panel.Render(song, kStart)[0] == "> AVeryLongPlay 1:23");
+  assert(panel.Render(song, kStart)[0] == "\x10 AVeryLongPlay 1:23");
   // An hour or longer: no room for both times.
   song = Song();
   song.position = milliseconds{3'723'000};
   song.duration = milliseconds{7'200'000};
-  assert(panel.Render(song, kStart)[0] == "> Spotify    1:02:03");
+  assert(panel.Render(song, kStart)[0] == "\x10 Spotify    1:02:03");
 }
 
 void TestScrollRestartsOnNewTrack() {
