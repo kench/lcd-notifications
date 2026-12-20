@@ -19,6 +19,8 @@ constexpr lcdn::cfa635::SessionOptions kFast{
     .timeout = std::chrono::milliseconds(20), .attempts = 2};
 
 void TestHardwareIds() {
+  // The owner's CFA635, as Device Manager shows it.
+  assert(IsCfa635HardwareId("USB\\VID_223B&PID_0005"));
   assert(IsCfa635HardwareId("USB\\VID_223B&PID_000B&REV_0100"));
   assert(IsCfa635HardwareId("usb\\vid_223b&pid_0002"));
   // Older hardware: FTDI's driver names the COM port's device like this.

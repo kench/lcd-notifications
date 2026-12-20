@@ -36,7 +36,7 @@ Notes for coding agents. What the app is and its roadmap are in
 - One command at a time: wait for its response (type `0x40 | code`) or error (`0xC0 | code`), up to 250 ms, then retry. Key reports (`0x80`, data 1-6 press, 7-12 release: up, down, left, right, enter, exit) arrive in between.
 - LEDs are GPO 5-12 via command 34: LED n (0 = top) green die `11 - 2n`, red die `12 - 2n`, value 0-100 (PWM).
 - Command 4 (store boot state) writes flash: only when the user asks.
-- USB hardware IDs, from third-party driver lists, not Crystalfontz: `VID_223B` (Crystalfontz; `PID_000B` for newer CFA635s) and `VID_0403&PID_FC0D` (FTDI, older hardware). Not yet checked on a real unit; the port must answer Get Version either way.
+- USB hardware IDs: `VID_223B&PID_0005` on the owner's CFA635 (Device Manager). Any `VID_223B` (Crystalfontz) counts, since third-party driver lists also give `PID_000B` and `PID_0002`; `VID_0403&PID_FC0D` (FTDI) is older hardware, also from those lists. The port must answer Get Version either way.
 
 ## Traps
 
