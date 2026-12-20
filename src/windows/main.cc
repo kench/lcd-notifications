@@ -4,8 +4,11 @@
 // A DisplayWorker keeps the CFA635 or CFA835 up to date, and finds it again
 // after an unplug or sleep. An obs::Client follows OBS Studio over its
 // WebSocket server: the display shows the stream and recording, and the
-// keypad starts and stops them (ObsPanel). Both run on their own threads and
-// post messages to the hidden window; everything else runs on this thread.
+// keypad starts and stops them (ObsPanel). A MediaWatcher follows what
+// Windows says is playing (Spotify, a browser...) for the Now Playing page,
+// whose keys play, pause and skip (MediaPanel). Left and Right switch pages
+// (Pager). The three run on their own threads and post messages to the
+// hidden window; everything else runs on this thread.
 
 #include <windows.h>
 // After windows.h, which these need.
@@ -13,6 +16,8 @@
 #include <shellapi.h>
 #include <windowsx.h>
 
+#include <array>
+#include <chrono>
 #include <cstdlib>
 #include <cwchar>
 #include <memory>
@@ -21,11 +26,15 @@
 #include <string_view>
 
 #include "display-worker.h"
+#include "media-panel.h"
+#include "media/now-playing.h"
 #include "obs-panel.h"
 #include "obs/client.h"
 #include "options.h"
+#include "pager.h"
 #include "windows/autostart.h"
 #include "windows/display-finder.h"
+#include "windows/media-watcher.h"
 #include "windows/obs-settings.h"
 #include "windows/resource.h"
 
@@ -41,16 +50,22 @@ constexpr UINT kTrayMessage = WM_APP + 1;
 constexpr UINT kDisplayMessage = WM_APP + 2;
 // Posted by the OBS client's thread: its status changed.
 constexpr UINT kObsMessage = WM_APP + 3;
+// Posted by the media watcher's thread: what's playing changed.
+constexpr UINT kMediaMessage = WM_APP + 4;
 constexpr UINT kTrayIconId = 1;
 constexpr UINT_PTR kQuitTimerId = 1;
 // Every second: OBS's timecodes, and prompts that have waited too long.
 constexpr UINT_PTR kObsTimerId = 2;
 constexpr UINT kObsTimerMs = 1000;
+// Four times a second: scrolling text, and the track's position.
+constexpr UINT_PTR kRenderTimerId = 3;
+constexpr UINT kRenderTimerMs = 250;
 
 enum MenuCommand : UINT {
   kMenuVersion = 1,
   kMenuDisplay,
   kMenuObsStatus,
+  kMenuMediaStatus,
   kMenuObsSettings,
   kMenuStartAtSignIn,
   kMenuQuit,
@@ -70,10 +85,29 @@ struct TrayApp {
   std::wstring display_status = L"Looking for the display";
   std::unique_ptr<lcdn::obs::Client> obs;
   lcdn::ObsPanel obs_panel;
+  std::unique_ptr<lcdn::windows::MediaWatcher> media;
+  lcdn::MediaPanel media_panel;
+  lcdn::Pager pager;
 };
 
 std::wstring Widen(const std::string& ascii) {
   return {ascii.begin(), ascii.end()};
+}
+
+std::wstring FromUtf8(const std::string& utf8) {
+  if (utf8.empty()) {
+    return {};
+  }
+  const int size = MultiByteToWideChar(
+      CP_UTF8, 0, utf8.data(), static_cast<int>(utf8.size()), nullptr, 0);
+  std::wstring wide(static_cast<size_t>(size), L'\0');
+  MultiByteToWideChar(CP_UTF8, 0, utf8.data(), static_cast<int>(utf8.size()),
+                      wide.data(), size);
+  return wide;
+}
+
+std::optional<lcdn::media::NowPlaying> NowPlaying(const TrayApp& app) {
+  return app.media ? app.media->now_playing() : std::nullopt;
 }
 
 // The app's icon (resources/icon/app.ico) at the size Windows uses for
@@ -100,9 +134,14 @@ std::wstring ObsStatusText(const TrayApp& app) {
   return app.obs ? Widen(lcdn::ObsSummary(app.obs->status())) : L"";
 }
 
+std::wstring MediaStatusText(const TrayApp& app) {
+  return FromUtf8(lcdn::media::MediaSummary(NowPlaying(app)));
+}
+
+// Shell_NotifyIcon cuts it to 127 characters: the long line goes last.
 std::wstring TooltipText(const TrayApp& app) {
   return std::wstring(kAppName) + L"\n" + app.display_status + L"\n" +
-         ObsStatusText(app);
+         ObsStatusText(app) + L"\n" + MediaStatusText(app);
 }
 
 bool AddTrayIcon(const TrayApp& app) {
@@ -126,7 +165,7 @@ void UpdateTooltip(const TrayApp& app) {
   Shell_NotifyIconW(NIM_MODIFY, &data);
 }
 
-// What the display shows while the app runs with OBS off.
+// What the display shows at start, until the first page is rendered.
 void ShowRunning(lcdn::DisplayWorker& display) {
   display.SetRow(0, "LCD Notifications");
   display.SetRow(1, "v" LCDN_VERSION);
@@ -138,29 +177,68 @@ void ShowRunning(lcdn::DisplayWorker& display) {
   display.SetLed(0, kRunningLed);
 }
 
-// Puts OBS's state on the display and in the tooltip.
-void ShowObs(TrayApp& app) {
-  if (!app.display || !app.obs) {
+// The page the display shows: OBS's only while OBS is turned on.
+lcdn::Page CurrentPage(const TrayApp& app) {
+  const bool obs_on =
+      app.obs && app.obs->status().connection != lcdn::obs::Connection::kOff;
+  return obs_on ? app.pager.page() : lcdn::Page::kMedia;
+}
+
+// Puts the current page on the display (OBS's LEDs whichever page it is),
+// and the state of things in the tooltip.
+void Render(TrayApp& app) {
+  if (!app.display) {
     return;
   }
-  const lcdn::obs::Status status = app.obs->status();
-  app.obs_panel.Expire(status, lcdn::ObsPanel::Clock::now());
-  if (status.connection == lcdn::obs::Connection::kOff) {
-    ShowRunning(*app.display);
-  } else {
-    const lcdn::ObsFrame frame = RenderObs(status, app.obs_panel.prompt());
-    for (int row = 0; row < lcdn::cfa635::kRows; ++row) {
-      app.display->SetRow(row, frame.rows[static_cast<size_t>(row)]);
+  const auto now = std::chrono::steady_clock::now();
+  std::optional<lcdn::ObsFrame> obs_frame;
+  if (app.obs) {
+    const lcdn::obs::Status status = app.obs->status();
+    app.obs_panel.Expire(status, now);
+    app.pager.FollowObs(status.stream.active || status.record.active);
+    if (status.connection != lcdn::obs::Connection::kOff) {
+      obs_frame = RenderObs(status, app.obs_panel.prompt());
     }
-    for (size_t led = 0; led < frame.leds.size(); ++led) {
-      app.display->SetLed(static_cast<int>(led) + 1, frame.leds[led]);
-    }
+  }
+  const std::array<std::string, lcdn::cfa635::kRows> rows =
+      CurrentPage(app) == lcdn::Page::kObs && obs_frame
+          ? obs_frame->rows
+          : app.media_panel.Render(NowPlaying(app), now);
+  for (int row = 0; row < lcdn::cfa635::kRows; ++row) {
+    app.display->SetRow(row, rows[static_cast<size_t>(row)]);
+  }
+  for (int led = 1; led < lcdn::cfa635::kLedCount; ++led) {
+    app.display->SetLed(led, obs_frame
+                                 ? obs_frame->leds[static_cast<size_t>(led - 1)]
+                                 : lcdn::LedColor{.red = 0, .green = 0});
   }
   UpdateTooltip(app);
 }
 
+// A key from the display: Left and Right switch pages; the rest are the
+// page's.
+void HandleKey(TrayApp& app, const lcdn::cfa635::KeyEvent& key) {
+  const bool obs_on =
+      app.obs && app.obs->status().connection != lcdn::obs::Connection::kOff;
+  if (obs_on && app.pager.OnKey(key)) {
+    app.obs_panel.Cancel();
+    return;
+  }
+  if (CurrentPage(app) == lcdn::Page::kObs) {
+    if (const std::optional<std::string_view> request = app.obs_panel.OnKey(
+            key, app.obs->status(), std::chrono::steady_clock::now())) {
+      app.obs->Request(*request);
+    }
+  } else if (app.media) {
+    if (const std::optional<lcdn::media::Command> command =
+            lcdn::MediaPanel::OnKey(key, NowPlaying(app))) {
+      app.media->Send(*command);
+    }
+  }
+}
+
 // Reads the display worker's events: connections change the status shown in
-// the tooltip and menu; key presses go to the OBS panel.
+// the tooltip and menu; key presses go to HandleKey().
 void HandleDisplayEvents(TrayApp& app) {
   if (!app.display) {
     return;
@@ -174,17 +252,11 @@ void HandleDisplayEvents(TrayApp& app) {
         app.display_status = L"Looking for the display";
         break;
       case lcdn::DisplayEvent::Type::kKey:
-        if (app.obs) {
-          if (const std::optional<std::string_view> request =
-                  app.obs_panel.OnKey(event.key, app.obs->status(),
-                                      lcdn::ObsPanel::Clock::now())) {
-            app.obs->Request(*request);
-          }
-        }
+        HandleKey(app, event.key);
         break;
     }
   }
-  ShowObs(app);
+  Render(app);
 }
 
 // What it's left showing after the app quits.
@@ -214,6 +286,9 @@ void ShowMenu(const TrayApp& app, int x, int y) {
               app.display_status.c_str());
   const std::wstring obs_status = ObsStatusText(app);
   AppendMenuW(menu, MF_STRING | MF_GRAYED, kMenuObsStatus, obs_status.c_str());
+  const std::wstring media_status = MediaStatusText(app);
+  AppendMenuW(menu, MF_STRING | MF_GRAYED, kMenuMediaStatus,
+              media_status.c_str());
   AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
   AppendMenuW(menu, MF_STRING, kMenuObsSettings, L"OBS connection...");
   AppendMenuW(
@@ -232,6 +307,11 @@ void ShowMenu(const TrayApp& app, int x, int y) {
 // tray icon. Safe to call more than once.
 void ShutDown(TrayApp& app) {
   KillTimer(app.window, kObsTimerId);
+  KillTimer(app.window, kRenderTimerId);
+  if (app.media) {
+    app.media->Stop();
+    app.media.reset();
+  }
   if (app.obs) {
     app.obs->Stop();
     app.obs.reset();
@@ -287,7 +367,8 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wparam,
       HandleDisplayEvents(*app);
       return 0;
     case kObsMessage:
-      ShowObs(*app);
+    case kMediaMessage:
+      Render(*app);
       return 0;
     case WM_TIMER:
       if (wparam == kQuitTimerId) {
@@ -297,7 +378,8 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wparam,
         if (status.stream.active || status.record.active) {
           app->obs->PollStatus();
         }
-        ShowObs(*app);
+      } else if (wparam == kRenderTimerId) {
+        Render(*app);
       }
       return 0;
     // Windows is signing out or shutting down, or the installer's Restart
@@ -393,6 +475,11 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE /*previous*/,
       [window] { PostMessageW(window, kObsMessage, 0, 0); });
   app.obs->Start(lcdn::windows::LoadObsSettings());
   SetTimer(app.window, kObsTimerId, kObsTimerMs, nullptr);
+
+  app.media = std::make_unique<lcdn::windows::MediaWatcher>(
+      [window] { PostMessageW(window, kMediaMessage, 0, 0); });
+  app.media->Start();
+  SetTimer(app.window, kRenderTimerId, kRenderTimerMs, nullptr);
 
   const UINT quit_after_ms =
       lcdn::ParseQuitAfterMs(std::getenv(lcdn::kQuitAfterMsEnv));

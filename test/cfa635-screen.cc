@@ -17,10 +17,10 @@ void TestFitRow() {
   assert(FitRow("Hi") == "Hi                  ");
   assert(FitRow("") == std::string(20, ' '));
   assert(FitRow("0123456789ABCDEFGHIJKLMNOP") == "0123456789ABCDEFGHIJ");
-  // One '?' per character that isn't printable ASCII: a control character,
-  // é (2 bytes), → (3 bytes), and 📟 (4 bytes).
+  // Accents dropped (é, 2 bytes); one '?' for a control character, → (3
+  // bytes) and 📟 (4 bytes). FoldToAscii()'s own tests cover the rest.
   assert(FitRow("a\tb") == "a?b                 ");
-  assert(FitRow("caf\xC3\xA9") == "caf?                ");
+  assert(FitRow("caf\xC3\xA9") == "cafe                ");
   assert(FitRow("\xE2\x86\x92 OBS") == "? OBS               ");
   assert(FitRow("\xF0\x9F\x93\x9F!") == "?!                  ");
   assert(FitRow("~ok") == "~ok                 ");

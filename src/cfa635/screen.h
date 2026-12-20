@@ -17,10 +17,10 @@ using Screen = std::array<std::string, kRows>;
 // A screen of spaces: what the display shows after Clear Screen.
 Screen BlankScreen();
 
-// `text` (UTF-8) as one row of display bytes: printable ASCII as is, any
-// other character as one '?', cut or padded with spaces to kColumns.
-// Mapping more characters to the display's ROM (CGROM, datasheet section 8)
-// is left for later.
+// `text` (UTF-8) as one row of display bytes, through FoldToAscii() (accents
+// dropped, '?' for what has no ASCII form), cut or padded with spaces to
+// kColumns. Using the display's own accented characters (its CGROM) is left
+// for later.
 std::string FitRow(std::string_view text);
 
 struct TextRun {
