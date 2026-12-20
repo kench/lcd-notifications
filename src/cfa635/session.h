@@ -23,8 +23,9 @@ struct CommandResult {
 };
 
 struct SessionOptions {
-  // The datasheet: the display answers every packet within 250 ms.
-  std::chrono::milliseconds timeout{250};
+  // How long to wait for an answer before sending again: the CFA835 answers
+  // within 500 ms, the CFA635 within 250 ms (their datasheets).
+  std::chrono::milliseconds timeout{500};
   int attempts = 3;
 };
 

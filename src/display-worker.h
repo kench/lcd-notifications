@@ -44,7 +44,7 @@ struct DisplayEvent {
 // if none was found.
 struct OpenedDisplay {
   std::unique_ptr<cfa635::Transport> transport;
-  // For the log and the tray tooltip, e.g. "COM5, CFA635:h1.5,u2.6".
+  // For the log and the tray tooltip, e.g. "COM3, CFA835:h2.0,f1.7".
   std::string description;
 };
 

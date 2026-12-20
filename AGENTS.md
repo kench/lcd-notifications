@@ -36,7 +36,16 @@ Notes for coding agents. What the app is and its roadmap are in
 - One command at a time: wait for its response (type `0x40 | code`) or error (`0xC0 | code`), up to 250 ms, then retry. Key reports (`0x80`, data 1-6 press, 7-12 release: up, down, left, right, enter, exit) arrive in between.
 - LEDs are GPO 5-12 via command 34: LED n (0 = top) green die `11 - 2n`, red die `12 - 2n`, value 0-100 (PWM).
 - Command 4 (store boot state) writes flash: only when the user asks.
-- USB hardware IDs: `VID_223B&PID_0005` on the owner's CFA635 (Device Manager). Any `VID_223B` (Crystalfontz) counts, since third-party driver lists also give `PID_000B` and `PID_0002`; `VID_0403&PID_FC0D` (FTDI) is older hardware, also from those lists. The port must answer Get Version either way.
+- USB hardware IDs: `VID_223B&PID_0005` on the owner's display, a CFA835 (Device Manager: "Crystalfontz CFA835-USB"). Any `VID_223B` (Crystalfontz) counts, since third-party driver lists also give `PID_000B` and `PID_0002`; `VID_0403&PID_FC0D` (FTDI) is older hardware, also from those lists. The port must answer Get Version either way.
+
+## CFA835 (datasheet 2025-05-05, hardware h2v0, firmware f1v7)
+
+The owner's display. Same packets, CRC, error type (`0xC0 | code`), text (31: column 0-19, row 0-3, 1-20 characters), clear (6), key masks (23), key reports (`0x80`, 1-12) and LED GPIOs (34: 5-12, LED 0 green at power-on) as the CFA635, so `src/cfa635/` serves both. Differences that matter here:
+
+- Get Version (1, "Get Module Information") answers `CFA835:hX.X,fY.Y`; `Identify()` accepts both prefixes.
+- It answers within **500 ms**, not 250: `SessionOptions` waits 500.
+- Packets can carry up to 124 data bytes (ping, flash, graphics). `PacketParser` still drops anything over 22, which is fine while the app sends nothing that gets a longer answer.
+- Command 4 (store boot state) writes flash here too: only when the user asks. Command 5 restarts or powers off the module (or, with an ATX cable, the PC): never send it unasked.
 
 ## Traps
 

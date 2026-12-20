@@ -1,9 +1,9 @@
 // The Windows app: a notification-area (tray) icon with a menu. It owns no
 // visible window; a hidden one receives the icon's messages.
 //
-// A DisplayWorker keeps the CFA635 showing the app's name and status, and
-// finds the display again after an unplug or sleep. Next: custom messages,
-// then the OBS WebSocket client.
+// A DisplayWorker keeps the CFA635 or CFA835 showing the app's name and
+// status, and finds the display again after an unplug or sleep. Next: custom
+// messages, then the OBS WebSocket client.
 
 #include <windows.h>
 // After windows.h, which these need.

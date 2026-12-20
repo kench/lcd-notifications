@@ -9,11 +9,12 @@
 namespace lcdn::windows {
 
 // The COM ports ("COM5") of present USB serial devices whose hardware IDs can
-// be a CFA635 (cfa635::IsCfa635HardwareId). Other serial ports are left
-// alone: opening one can reset the device behind it.
+// be a supported display (cfa635::IsCfa635HardwareId). Other serial ports are
+// left alone: opening one can reset the device behind it.
 std::vector<std::wstring> FindCandidatePorts();
 
-// Opens the first candidate port that answers as a CFA635: for DisplayWorker.
+// Opens the first candidate port that answers as a CFA635 or CFA835: for
+// DisplayWorker.
 OpenedDisplay OpenDisplay();
 
 }  // namespace lcdn::windows
