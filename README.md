@@ -1,8 +1,9 @@
 # LCD Notifications
 
 A Windows notification-area app that drives a Crystalfontz **CFA835** or
-**CFA635** (20×4 text, six-key keypad, four two-colour LEDs) over USB, to show your
-own messages and the state of OBS Studio, and to control OBS from the keypad.
+**CFA635** (20×4 text, six-key keypad, four two-colour LEDs) over USB, to show
+what's playing (Spotify or any other player Windows knows of) and the state of
+OBS Studio, and to control both from the keypad.
 
 ## Status
 
@@ -30,7 +31,8 @@ its driver itself.
    The app isn't signed yet, so Windows SmartScreen may stop the installer:
    choose **More info**, then **Run anyway**.
 2. It runs in the notification area (by the clock; it may be under the
-   **^** arrow). Right-click the icon for the menu: **Start at sign-in**,
+   **^** arrow). Right-click the icon for the menu (what's playing, OBS's
+   state, **Start at sign-in**,
    **OBS connection...** and **Quit**.
 3. To uninstall: **Settings → Apps → Installed apps → LCD Notifications**.
    Your settings stay, in `HKEY_CURRENT_USER\Software\LcdNotifications`
@@ -54,6 +56,31 @@ the display should be under **Ports (COM & LPT)**, and no other program
    and a `lcdctl` command that sends a message over a named pipe (for
    scripts, Stream Deck and Task Scheduler).
 3. ~~**OBS Studio:**~~ done: see below.
+4. ~~**Now Playing:**~~ done: see below.
+
+## Now Playing
+
+The display shows what Windows says is playing: the player in the media
+panel by the volume flyout, whichever app it is (the Spotify app, a browser,
+VLC, Media Player...). Nothing needs setting up and no account is used.
+
+```
+> Spotify  1:23/3:45
+Halo
+Beyonce
+I Am... Sasha Fierce
+```
+
+`>` is playing, `||` paused. Titles longer than the row scroll. Accents are
+dropped (é is e), and characters with no ASCII form (other scripts, emoji)
+show as `?`.
+
+From the keypad: **Enter** plays or pauses, **Up** goes back a track,
+**Down** skips to the next, as far as the player allows.
+
+**Left** and **Right** switch between Now Playing and OBS (when OBS is set
+up). The OBS page comes up by itself when a stream or recording starts, and
+Now Playing comes back when both have ended. OBS's LEDs show on both pages.
 
 ## OBS Studio
 
@@ -81,9 +108,9 @@ starting, stopping, reconnecting or paused. LED 3 is green while connected to
 OBS and red if OBS turned the password down; LED 0 stays green while the app
 runs.
 
-From the keypad: **Up** asks to start (or end) the stream and **Down** the
-recording; **Enter** confirms, **X** cancels, and the question goes away by
-itself after 5 seconds.
+From the keypad, on the OBS page: **Up** asks to start (or end) the stream
+and **Down** the recording; **Enter** confirms, **X** cancels, and the
+question goes away by itself after 5 seconds.
 
 ## Building
 

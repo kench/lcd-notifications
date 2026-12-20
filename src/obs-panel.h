@@ -48,6 +48,9 @@ class ObsPanel {
   // (disconnected, or the output changed on its own). True if it changed.
   bool Expire(const obs::Status& status, Clock::time_point now);
 
+  // Drops any prompt (the OBS page was left).
+  void Cancel() { prompt_ = Prompt::kNone; }
+
   Prompt prompt() const { return prompt_; }
 
  private:

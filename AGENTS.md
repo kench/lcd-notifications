@@ -17,9 +17,14 @@ Notes for coding agents. What the app is and its roadmap are in
 | `src/obs/sha256.*`, `base64.*` | SHA-256 and Base64 for obs-websocket's authentication string (no TLS library to borrow them from). |
 | `src/obs/protocol.*` | obs-websocket 5 messages: `AuthenticationString()`, `IdentifyMessage()`, `RequestMessage()`, and `ParseMessage()` into typed results (never throws). |
 | `src/obs/client.*` | `obs::Client`: ixwebsocket connection to OBS, identify, stream/record state, requests; reconnects except after a refused password (4009) or 4010/4011. |
+| `src/cfa635/ascii.*` | `FoldToAscii()`: UTF-8 to printable ASCII (accents dropped, `?` for the rest); `FitRow()` uses it. |
+| `src/media/now-playing.*` | `NowPlaying` (what Windows says is playing), `PlayerName()`, `PositionAt()`, `FormatTime()`, `MediaSummary()` (tooltip). |
+| `src/media-panel.*` | `Marquee()` (scrolling rows) and `MediaPanel`: the Now Playing page's rows, and its keys (Enter play/pause, Up previous, Down next). |
+| `src/pager.*` | `Pager`: Now Playing or OBS; Left/Right switch, OBS comes up while streaming or recording. |
 | `src/obs-panel.*` | `RenderObs()` (rows, LEDs 1-3), `ObsSummary()` (tooltip), and `ObsPanel`: keypad prompts that need Enter to confirm. |
 | `src/options.*` | `ParseQuitAfterMs()` and `kQuitAfterMsEnv` (`LCDN_QUIT_AFTER_MS`): the app quits on its own after that long. Tests and CI use it. |
 | `src/windows/main.cc` | The Windows app: hidden window, tray icon, menu, single-instance mutex, `--version`, and the `DisplayWorker` (status in the tooltip and menu). Windows only, not in `lcdn_core`, not clang-tidied. |
+| `src/windows/media-watcher.*` | `MediaWatcher`: C++/WinRT, `Windows.Media.Control`'s current session on its own thread, and the keypad's commands to it. |
 | `src/windows/serial-port.*` | `SerialPort`: a COM port with overlapped I/O as a `Transport`. |
 | `src/windows/obs-settings.*` | OBS settings: host/port in `HKCU\Software\LcdNotifications\OBS`, password in Credential Manager (`LcdNotifications:OBS`), and the dialog (`app.rc`). |
 | `src/windows/display-finder.*` | SetupAPI: the ports whose hardware IDs pass `IsCfa635HardwareId()`, opened and identified in turn. Never opens other serial ports. |
@@ -75,4 +80,5 @@ The owner's display. Same packets, CRC, error type (`0xC0 | code`), text (31: co
 - **The installer is NSIS, not MSI**: WiX 6 and later come under the Open Source Maintenance Fee EULA (WiX 7 needs it accepted in the build), and the owner chose NSIS (zlib licence) instead. NSIS is pinned in CI (`NSIS_VERSION`, from Chocolatey) and in `release.yml`.
 - The window class `LcdNotificationsTray` and the Run value name `LCD Notifications` are shared with `installer.nsi`: renaming either breaks upgrades or leaves a dead sign-in entry.
 - In Git Bash, pass makensis and Windows tools `-D...` or `//S`, not `/D...` or `/S`: MSYS rewrites a leading `/` as a path.
+- **C++/WinRT throws** (`winrt::hresult_error`, e.g. when a player quits mid-call): `media-watcher.cc` catches it in its loop, the one place exceptions are used. Keep WinRT calls there. Its headers come with the Windows SDK; the app links `windowsapp`.
 - Runner images are pinned (`ubuntu-26.04`, `windows-2025-vs2026`), as in Boson; the `ci-windows` preset's generator must match the image's Visual Studio.
