@@ -1,0 +1,102 @@
+cmake_minimum_required(VERSION 3.31)
+
+# Windows release builds link everything statically (one .exe, no DLLs):
+# vcpkg's x64-windows-static triplet and the static MSVC runtime. Set before
+# project(), which runs the vcpkg toolchain.
+if(WIN32 AND NOT DEFINED VCPKG_TARGET_TRIPLET)
+  set(VCPKG_TARGET_TRIPLET "x64-windows-static" CACHE STRING "")
+endif()
+set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+
+# The only place to change the version. A release tag must be v<VERSION>
+# (.github/workflows/release.yml checks it).
+project(LcdNotifications VERSION 0.1.0 LANGUAGES CXX)
+
+# Google C++ style targets C++20 (see CONTRIBUTING.md).
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+# No C++20 modules (CONTRIBUTING.md). Scanning also adds GCC-only flags to
+# compile_commands.json that clang-tidy rejects.
+set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
+
+find_package(nlohmann_json 3.12.0 CONFIG REQUIRED)
+find_package(ixwebsocket CONFIG REQUIRED)
+find_package(Threads REQUIRED)
+
+include(CTest)
+
+option(LCDN_COVERAGE "Instrument the code and its tests for coverage (GCC/Clang)" OFF)
+# CI makes warnings errors; local builds only warn, so a newer compiler with
+# new warnings doesn't stop a build.
+option(LCDN_WARNINGS_AS_ERRORS "Treat compiler warnings as errors" OFF)
+if(MSVC)
+  add_compile_options(/W4 /utf-8)
+  if(LCDN_WARNINGS_AS_ERRORS)
+    add_compile_options(/WX)
+  endif()
+  # std::getenv is standard C++; MSVC's "may be unsafe" warning (C4996)
+  # suggests a non-portable replacement.
+  add_compile_definitions(_CRT_SECURE_NO_WARNINGS)
+else()
+  add_compile_options(-Wall -Wextra -Wpedantic)
+  if(LCDN_WARNINGS_AS_ERRORS)
+    add_compile_options(-Werror)
+  endif()
+endif()
+
+function(lcdn_enable_coverage target)
+  if(LCDN_COVERAGE)
+    target_compile_options(${target} PRIVATE --coverage)
+    target_link_options(${target} PRIVATE --coverage)
+  endif()
+endfunction()
+
+# Portable code shared by the app and its tests: the CFA635 protocol, and
+# soon the OBS client. No Windows headers here, so it builds, and is tested
+# and measured for coverage, on Linux too.
+add_library(lcdn_core STATIC
+  src/cfa635/crc.cc
+  src/cfa635/packet.cc
+  src/options.cc
+)
+target_include_directories(lcdn_core PUBLIC src)
+target_link_libraries(lcdn_core PUBLIC
+  nlohmann_json::nlohmann_json
+  ixwebsocket::ixwebsocket
+  Threads::Threads
+)
+lcdn_enable_coverage(lcdn_core)
+
+if(WIN32)
+  add_executable(lcd-notifications WIN32
+    src/windows/main.cc
+    src/windows/app.manifest
+  )
+  target_link_libraries(lcd-notifications PRIVATE lcdn_core shell32)
+  target_compile_definitions(lcd-notifications PRIVATE
+    UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX
+    LCDN_VERSION="${PROJECT_VERSION}"
+    LCDN_VERSION_W=L"${PROJECT_VERSION}"
+  )
+  install(TARGETS lcd-notifications DESTINATION .)
+
+  if(BUILD_TESTING)
+    # Starts the tray app and lets it quit on its own after two seconds.
+    add_test(NAME lcdn_app COMMAND lcd-notifications)
+    set_tests_properties(lcdn_app PROPERTIES
+      ENVIRONMENT "LCDN_QUIT_AFTER_MS=2000"
+      TIMEOUT 30
+    )
+  endif()
+endif()
+
+if(BUILD_TESTING)
+  foreach(test_name IN ITEMS options cfa635-crc cfa635-packet)
+    string(REPLACE "-" "_" target_name "lcdn_${test_name}_test")
+    add_executable(${target_name} test/${test_name}.cc)
+    target_link_libraries(${target_name} PRIVATE lcdn_core)
+    lcdn_enable_coverage(${target_name})
+    add_test(NAME lcdn_${test_name} COMMAND ${target_name})
+  endforeach()
+endif()

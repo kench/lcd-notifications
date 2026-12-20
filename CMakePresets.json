@@ -1,0 +1,43 @@
+{
+  "version": 2,
+  "configurePresets": [
+    {
+      "name": "vcpkg",
+      "description": "Ninja, build/, and the vcpkg that tools/fetch-vcpkg.sh puts in vendor/vcpkg.",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build",
+      "cacheVariables": {
+        "CMAKE_TOOLCHAIN_FILE": "${sourceDir}/vendor/vcpkg/scripts/buildsystems/vcpkg.cmake",
+        "CMAKE_EXPORT_COMPILE_COMMANDS": "ON"
+      }
+    },
+    {
+      "name": "default",
+      "description": "Local build: Debug.",
+      "inherits": "vcpkg",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug"
+      }
+    },
+    {
+      "name": "ci-linux",
+      "description": "GitHub Actions Linux: the portable core and its tests, Debug, coverage, warnings as errors.",
+      "inherits": "vcpkg",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "LCDN_COVERAGE": "ON",
+        "LCDN_WARNINGS_AS_ERRORS": "ON"
+      }
+    },
+    {
+      "name": "ci-windows",
+      "description": "GitHub Actions Windows: Visual Studio 2026, x64, static (x64-windows-static), warnings as errors.",
+      "inherits": "vcpkg",
+      "generator": "Visual Studio 18 2026",
+      "architecture": "x64",
+      "cacheVariables": {
+        "LCDN_WARNINGS_AS_ERRORS": "ON"
+      }
+    }
+  ]
+}

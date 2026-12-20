@@ -1,0 +1,180 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Keep in sync with CONTRIBUTING.md.
+  CLANG_FORMAT_VERSION: 23.1.8
+  CLANG_TIDY_VERSION: 23.1.7
+
+jobs:
+  conventional-commits:
+    name: Conventional Commits
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-26.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      # The title becomes the commit message on main for squash merges. For merge
+      # and rebase merges the PR's own commits land on main, so they're checked too.
+      - name: Check PR title and commit subjects
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -eu
+          echo "PR title:"
+          printf '%s\n' "$PR_TITLE" | sh .github/scripts/check-conventional-commit.sh
+          echo
+          echo "Commits:"
+          git log --no-merges --format=%s "$BASE_SHA..$HEAD_SHA" \
+            | sh .github/scripts/check-conventional-commit.sh
+
+  format:
+    name: Format
+    runs-on: ubuntu-26.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Install clang-format
+        run: |
+          python3 -m venv "$RUNNER_TEMP/clang-format"
+          "$RUNNER_TEMP/clang-format/bin/pip" install "clang-format==$CLANG_FORMAT_VERSION"
+          echo "$RUNNER_TEMP/clang-format/bin" >> "$GITHUB_PATH"
+
+      - name: Check formatting
+        run: git ls-files '*.cc' '*.h' | xargs clang-format --dry-run -Werror
+
+      - name: Check header guards
+        run: python3 tools/check-header-guards.py
+
+  linux:
+    name: Linux (core, clang-tidy, tests and coverage)
+    runs-on: ubuntu-26.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Install gcovr
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gcovr
+
+      - name: Fetch vcpkg
+        run: tools/fetch-vcpkg.sh
+
+      - name: Set up the vcpkg binary cache
+        run: |
+          mkdir -p .vcpkg-cache
+          echo "VCPKG_BINARY_SOURCES=clear;files,$GITHUB_WORKSPACE/.vcpkg-cache,readwrite" >> "$GITHUB_ENV"
+
+      - name: Cache vcpkg binaries
+        uses: actions/cache@v6
+        with:
+          path: .vcpkg-cache
+          key: vcpkg-${{ github.job }}-${{ hashFiles('vcpkg.json') }}
+          restore-keys: vcpkg-${{ github.job }}-
+
+      - name: Configure
+        run: cmake --preset=ci-linux
+
+      - name: Build
+        run: cmake --build build
+
+      - name: Install clang-tidy
+        run: |
+          python3 -m venv "$RUNNER_TEMP/clang-tidy"
+          "$RUNNER_TEMP/clang-tidy/bin/pip" install "clang-tidy==$CLANG_TIDY_VERSION"
+          echo "$RUNNER_TEMP/clang-tidy/bin" >> "$GITHUB_PATH"
+
+      # Everything but the Windows-only app, which Linux can't compile.
+      - name: clang-tidy
+        run: |
+          git ls-files 'src/*.cc' 'test/*.cc' | grep -v '^src/windows/' \
+            | xargs -P "$(nproc)" -n 1 clang-tidy -p build --quiet
+
+      - name: Test
+        run: ctest --test-dir build --output-on-failure
+
+      # At least 90% line coverage of the portable code (src/, without the
+      # Windows app, which is exercised by the Windows job instead).
+      - name: Coverage
+        run: |
+          mkdir -p coverage
+          gcovr --root . --object-directory build \
+            --filter 'src/' --exclude 'src/windows/' \
+            --cobertura coverage/coverage.xml --html-details coverage/index.html \
+            --print-summary --fail-under-line 90
+
+      - name: Upload the coverage report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: coverage
+          path: coverage/
+          if-no-files-found: warn
+
+  windows:
+    name: Windows (app and tests)
+    runs-on: windows-2025-vs2026
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Fetch vcpkg
+        run: tools/fetch-vcpkg.sh
+
+      - name: Set up the vcpkg binary cache
+        run: |
+          mkdir -p .vcpkg-cache
+          echo "VCPKG_BINARY_SOURCES=clear;files,$(cygpath -m "$GITHUB_WORKSPACE")/.vcpkg-cache,readwrite" >> "$GITHUB_ENV"
+
+      - name: Cache vcpkg binaries
+        uses: actions/cache@v6
+        with:
+          path: .vcpkg-cache
+          key: vcpkg-${{ github.job }}-${{ hashFiles('vcpkg.json') }}
+          restore-keys: vcpkg-${{ github.job }}-
+
+      - name: Configure
+        run: cmake --preset=ci-windows
+
+      - name: Build
+        run: cmake --build build --config Release
+
+      # Includes lcdn_app, which starts the tray app and lets it quit itself.
+      - name: Test
+        run: ctest --test-dir build -C Release --output-on-failure
+
+      - name: Check the version
+        run: |
+          version=$(sed -n 's/^project(LcdNotifications VERSION \([0-9.]*\) .*/\1/p' CMakeLists.txt)
+          out=$(build/Release/lcd-notifications.exe --version | tr -d '\r')
+          test "$out" = "lcd-notifications $version" || { echo "::error::got: $out"; exit 1; }
+
+      - name: Upload the app
+        uses: actions/upload-artifact@v7
+        with:
+          name: lcd-notifications-windows-x64
+          path: build/Release/lcd-notifications.exe
+          if-no-files-found: error

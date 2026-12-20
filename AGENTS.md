@@ -1,0 +1,40 @@
+# AGENTS.md
+
+Notes for coding agents. What the app is and its roadmap are in
+[README.md](README.md); the style and workflow rules are in
+[CONTRIBUTING.md](CONTRIBUTING.md). Read both before changing code.
+
+## Layout
+
+| Path | Purpose |
+| --- | --- |
+| `src/cfa635/crc.*` | `Crc16()`: CRC-16/X-25, as the CFA635 datasheet's algorithm. |
+| `src/cfa635/packet.*` | `Packet`, `Encode()`, command builders (`SendDataToLcd`, `SetGpio`, `SetLed`, `Ping`…), `ParseKeyActivity()`, and `PacketParser`, which resynchronises after bad bytes. |
+| `src/options.*` | `ParseQuitAfterMs()` and `kQuitAfterMsEnv` (`LCDN_QUIT_AFTER_MS`): the app quits on its own after that long. Tests and CI use it. |
+| `src/windows/main.cc` | The Windows app: hidden window, tray icon, menu, single-instance mutex, `--version`. Windows only, not in `lcdn_core`, not clang-tidied. |
+| `src/windows/app.manifest` | Per-monitor DPI awareness, UTF-8 code page, Common Controls 6. |
+| `test/` | Unit tests, plain `assert`. |
+| `tools/fetch-vcpkg.sh` | Clones vcpkg at `vcpkg.json`'s `builtin-baseline` into `vendor/vcpkg` (ignored by git) and bootstraps it. |
+| `tools/check-header-guards.py` | Header guard check (CI's format job). |
+| `.github/workflows/ci.yml` | Conventional Commits (PRs), format, Linux (core build, clang-tidy, tests, 90% line coverage), Windows (app build, tests, `--version`). |
+| `.github/workflows/release.yml` | On a `v*` tag: checks it against `CMakeLists.txt` and `main`, builds on Windows, publishes the zip and SHA256SUMS. |
+| `.github/workflows/sbom.yml` | Checks `sbom.cdx.json` is current on PRs that change dependencies or the version. |
+| `.github/scripts/` | Commit-subject check, SBOM generator, third-party notices for releases. |
+
+## CFA635 facts (datasheet CFA635-xxx-KU, 2018-05-23, firmware u2.6)
+
+- USB virtual COM port; Windows loads the driver itself. Baud rate doesn't matter on USB (command 33 is a no-op).
+- Packet: type (top 2 bits: 00 command, 01 response, 10 report, 11 error; low 6 bits: code), length 0-22, data, CRC LSB first.
+- One command at a time: wait for its response (type `0x40 | code`) or error (`0xC0 | code`), up to 250 ms, then retry. Key reports (`0x80`, data 1-6 press, 7-12 release: up, down, left, right, enter, exit) arrive in between.
+- LEDs are GPO 5-12 via command 34: LED n (0 = top) green die `11 - 2n`, red die `12 - 2n`, value 0-100 (PWM).
+- Command 4 (store boot state) writes flash: only when the user asks.
+
+## Traps
+
+- **Windows-only code isn't seen by the Linux job.** clang-tidy and coverage skip `src/windows/`; only MSVC `/W4 /WX` checks it. Keep logic out of it, in `lcdn_core`, where tests reach it.
+- **ixwebsocket is built without TLS** (`"default-features": false`): obs-websocket only speaks `ws://`. Turning TLS on adds mbedTLS on Windows and OpenSSL on Linux.
+- **Static linking on Windows:** `CMakeLists.txt` picks the `x64-windows-static` triplet and the static MSVC runtime before `project()`. A new port must build statically.
+- **vcpkg binary caches** are keyed on `vcpkg.json` per job (`vcpkg-linux-…`, `vcpkg-windows-…`); the release and SBOM workflows only read them.
+- Clang's `-Wmissing-designated-field-initializers` (via clang-tidy): name every field in a designated initializer, `Packet{.type = 0x80, .data = {}}`. A braced initializer inside `assert()` needs extra parentheses.
+- clang-format sorts a test's own header (`options.h` for `test/options.cc`) first; `#undef NDEBUG` stays the first line.
+- Runner images are pinned (`ubuntu-26.04`, `windows-2025-vs2026`), as in Boson; the `ci-windows` preset's generator must match the image's Visual Studio.

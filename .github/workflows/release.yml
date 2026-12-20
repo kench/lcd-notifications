@@ -1,0 +1,127 @@
+# Publishes a release when a version tag (v<version in CMakeLists.txt's project()>, for
+# example v0.1.0) is pushed: a zip for Windows x64 holding lcd-notifications.exe (statically
+# linked, no installer), the README, the license and THIRD-PARTY-NOTICES.txt, plus SHA256SUMS,
+# on the GitHub release.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: Check the tag
+    runs-on: ubuntu-26.04
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Check the tag matches CMakeLists.txt and is on main
+        id: version
+        run: |
+          version=$(sed -n 's/^project(LcdNotifications VERSION \([0-9.]*\) .*/\1/p' CMakeLists.txt)
+          if [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "::error::tag $GITHUB_REF_NAME doesn't match CMakeLists.txt's version $version"
+            exit 1
+          fi
+          git fetch --quiet origin main
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::$GITHUB_REF_NAME isn't on main"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  build:
+    name: Build Windows x64
+    needs: check
+    runs-on: windows-2025-vs2026
+    defaults:
+      run:
+        shell: bash
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Fetch vcpkg
+        run: tools/fetch-vcpkg.sh
+
+      # Reads the CI job's cache from main but never writes one: a release builds from
+      # what CI already built and tested.
+      - name: Set up the vcpkg binary cache
+        run: |
+          mkdir -p .vcpkg-cache
+          echo "VCPKG_BINARY_SOURCES=clear;files,$(cygpath -m "$GITHUB_WORKSPACE")/.vcpkg-cache,read" >> "$GITHUB_ENV"
+
+      - name: Restore vcpkg binaries
+        uses: actions/cache/restore@v6
+        with:
+          path: .vcpkg-cache
+          key: vcpkg-windows-${{ hashFiles('vcpkg.json') }}
+          restore-keys: vcpkg-windows-
+
+      - name: Configure
+        run: cmake --preset=ci-windows
+
+      - name: Build
+        run: cmake --build build --config Release
+
+      - name: Test
+        run: ctest --test-dir build -C Release --output-on-failure
+
+      - name: Check the binary runs
+        run: |
+          out=$(build/Release/lcd-notifications.exe --version | tr -d '\r')
+          test "$out" = "lcd-notifications $VERSION" || { echo "::error::got: $out"; exit 1; }
+
+      - name: Package
+        run: |
+          name="lcd-notifications-$VERSION-windows-x64"
+          mkdir "$name"
+          cp build/Release/lcd-notifications.exe README.md LICENSE "$name/"
+          .github/scripts/third-party-notices.sh build/vcpkg_installed/x64-windows-static \
+            > "$name/THIRD-PARTY-NOTICES.txt"
+          7z a -tzip -bso0 "$name.zip" "$name"
+
+      - name: Upload
+        uses: actions/upload-artifact@v7
+        with:
+          name: lcd-notifications-windows-x64
+          path: lcd-notifications-*.zip
+          if-no-files-found: error
+
+  release:
+    name: Publish the release
+    needs: [check, build]
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: write
+    steps:
+      - name: Download
+        uses: actions/download-artifact@v8
+        with:
+          pattern: lcd-notifications-*
+          merge-multiple: true
+
+      - name: Checksums
+        run: sha256sum lcd-notifications-*.zip | tee SHA256SUMS
+
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "LCD Notifications ${{ needs.check.outputs.version }}" --generate-notes \
+            lcd-notifications-*.zip SHA256SUMS

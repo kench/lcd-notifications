@@ -1,0 +1,67 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.6",
+  "version": 1,
+  "metadata": {
+    "component": {
+      "type": "application",
+      "bom-ref": "lcd-notifications",
+      "name": "lcd-notifications",
+      "version": "0.1.0",
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ]
+    }
+  },
+  "components": [
+    {
+      "type": "library",
+      "bom-ref": "ixwebsocket",
+      "name": "ixwebsocket",
+      "version": "13.0.0",
+      "licenses": [
+        {
+          "expression": "BSD-3-Clause"
+        }
+      ],
+      "purl": "pkg:vcpkg/ixwebsocket@13.0.0",
+      "externalReferences": [
+        {
+          "type": "website",
+          "url": "https://github.com/machinezone/IXWebSocket"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "nlohmann-json",
+      "name": "nlohmann-json",
+      "version": "3.12.0#2",
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ],
+      "purl": "pkg:vcpkg/nlohmann-json@3.12.0",
+      "externalReferences": [
+        {
+          "type": "website",
+          "url": "https://github.com/nlohmann/json"
+        }
+      ]
+    }
+  ],
+  "dependencies": [
+    {
+      "ref": "lcd-notifications",
+      "dependsOn": [
+        "ixwebsocket",
+        "nlohmann-json"
+      ]
+    }
+  ]
+}

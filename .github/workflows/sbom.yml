@@ -1,0 +1,59 @@
+# Checks that sbom.cdx.json (the CycloneDX SBOM, from .github/scripts/sbom.sh) is current when the
+# dependencies, the version or the script change, so a pull request that changes them updates the
+# SBOM in the same change.
+name: SBOM
+
+on:
+  pull_request:
+    paths:
+      - vcpkg.json
+      - CMakeLists.txt
+      - sbom.cdx.json
+      - .github/scripts/sbom.sh
+      - .github/workflows/sbom.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  sbom:
+    name: SBOM is current
+    runs-on: ubuntu-26.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Fetch vcpkg
+        run: tools/fetch-vcpkg.sh
+
+      # The CI Linux job's cache: same ports, same triplet.
+      - name: Set up the vcpkg binary cache
+        run: |
+          mkdir -p .vcpkg-cache
+          echo "VCPKG_BINARY_SOURCES=clear;files,$GITHUB_WORKSPACE/.vcpkg-cache,read" >> "$GITHUB_ENV"
+
+      - name: Restore vcpkg binaries
+        uses: actions/cache/restore@v6
+        with:
+          path: .vcpkg-cache
+          key: vcpkg-linux-${{ hashFiles('vcpkg.json') }}
+          restore-keys: vcpkg-linux-
+
+      - name: Install the ports
+        run: vendor/vcpkg/vcpkg install --x-install-root=build/vcpkg_installed
+
+      - name: Regenerate the SBOM
+        run: .github/scripts/sbom.sh
+
+      - name: Check it matches the committed one
+        run: |
+          if [ -n "$(git status --porcelain -- sbom.cdx.json)" ]; then
+            git diff -- sbom.cdx.json
+            echo "::error file=sbom.cdx.json::sbom.cdx.json is out of date: run .github/scripts/sbom.sh and commit it"
+            exit 1
+          fi
