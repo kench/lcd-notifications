@@ -73,6 +73,15 @@ std::optional<Packet> SendDataToLcd(int column, int row,
   return MakeCommand(kSendDataToLcd, std::move(data));
 }
 
+std::optional<Packet> ConfigureKeyReporting(uint8_t press_mask,
+                                            uint8_t release_mask) {
+  constexpr unsigned kOtherBits = ~unsigned{kAllKeys};
+  if ((press_mask & kOtherBits) != 0U || (release_mask & kOtherBits) != 0U) {
+    return std::nullopt;
+  }
+  return MakeCommand(kConfigureKeyReporting, {press_mask, release_mask});
+}
+
 std::optional<Packet> SetGpio(int index, int value) {
   if (index < 0 || index > kMaxGpioIndex || value < 0 ||
       value > kMaxGpioValue) {

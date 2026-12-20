@@ -57,7 +57,11 @@ endfunction()
 # and measured for coverage, on Linux too.
 add_library(lcdn_core STATIC
   src/cfa635/crc.cc
+  src/cfa635/identify.cc
   src/cfa635/packet.cc
+  src/cfa635/screen.cc
+  src/cfa635/session.cc
+  src/display-worker.cc
   src/options.cc
 )
 target_include_directories(lcdn_core PUBLIC src)
@@ -71,11 +75,14 @@ lcdn_enable_coverage(lcdn_core)
 if(WIN32)
   add_executable(lcd-notifications WIN32
     src/windows/main.cc
+    src/windows/display-finder.cc
+    src/windows/serial-port.cc
     src/windows/app.manifest
     src/windows/app.rc
   )
   # comctl32: LoadIconMetric, for icons at the right size for the DPI.
-  target_link_libraries(lcd-notifications PRIVATE lcdn_core shell32 comctl32)
+  target_link_libraries(lcd-notifications PRIVATE lcdn_core shell32 comctl32
+    setupapi)
   # C++ only: rc.exe (app.rc) gets the target's definitions too, and the
   # quoted ones needn't reach it.
   target_compile_definitions(lcd-notifications PRIVATE
@@ -96,7 +103,8 @@ if(WIN32)
 endif()
 
 if(BUILD_TESTING)
-  foreach(test_name IN ITEMS options cfa635-crc cfa635-packet)
+  foreach(test_name IN ITEMS options cfa635-crc cfa635-packet cfa635-session
+      cfa635-identify cfa635-screen display-worker)
     string(REPLACE "-" "_" target_name "lcdn_${test_name}_test")
     add_executable(${target_name} test/${test_name}.cc)
     target_link_libraries(${target_name} PRIVATE lcdn_core)

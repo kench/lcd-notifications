@@ -85,6 +85,15 @@ void TestBuilders() {
   assert(((*bottom)[1].data == std::vector<uint8_t>{5, 60}));
   assert(!lcdn::cfa635::SetLed(4, 0, 0));
   assert(!lcdn::cfa635::SetLed(0, 0, 101));
+
+  const auto keys = lcdn::cfa635::ConfigureKeyReporting(
+      lcdn::cfa635::kKeyMaskEnter | lcdn::cfa635::kKeyMaskExit,
+      lcdn::cfa635::kAllKeys);
+  assert(keys.has_value());
+  assert(keys->type == 0x17);
+  assert((keys->data == std::vector<uint8_t>{0x06, 0x3F}));
+  assert(!lcdn::cfa635::ConfigureKeyReporting(0x40, 0));
+  assert(!lcdn::cfa635::ConfigureKeyReporting(0, 0x80));
 }
 
 void TestKeyActivity() {

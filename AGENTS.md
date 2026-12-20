@@ -10,12 +10,18 @@ Notes for coding agents. What the app is and its roadmap are in
 | --- | --- |
 | `src/cfa635/crc.*` | `Crc16()`: CRC-16/X-25, as the CFA635 datasheet's algorithm. |
 | `src/cfa635/packet.*` | `Packet`, `Encode()`, command builders (`SendDataToLcd`, `SetGpio`, `SetLed`, `Ping`…), `ParseKeyActivity()`, and `PacketParser`, which resynchronises after bad bytes. |
+| `src/cfa635/session.*`, `transport.h` | `Transport` (a byte stream: the serial port, or a fake), and `Session`: one command in flight, 250 ms timeout, 3 tries, reports handed to a callback. |
+| `src/cfa635/identify.*` | `IsCfa635HardwareId()` (which USB serial ports may be a CFA635) and `Identify()` (Get Version must start with `CFA635:`). |
+| `src/cfa635/screen.*` | `FitRow()` (UTF-8 to a 20-byte row, `?` for anything not printable ASCII) and `Diff()` (the writes that turn one screen into another). |
+| `src/display-worker.*` | `DisplayWorker`: a thread that opens the display through an injected opener, sends only what changed, pings when idle, reconnects every 2 s, and reports connections and keys. |
 | `src/options.*` | `ParseQuitAfterMs()` and `kQuitAfterMsEnv` (`LCDN_QUIT_AFTER_MS`): the app quits on its own after that long. Tests and CI use it. |
-| `src/windows/main.cc` | The Windows app: hidden window, tray icon, menu, single-instance mutex, `--version`. Windows only, not in `lcdn_core`, not clang-tidied. |
+| `src/windows/main.cc` | The Windows app: hidden window, tray icon, menu, single-instance mutex, `--version`, and the `DisplayWorker` (status in the tooltip and menu). Windows only, not in `lcdn_core`, not clang-tidied. |
+| `src/windows/serial-port.*` | `SerialPort`: a COM port with overlapped I/O as a `Transport`. |
+| `src/windows/display-finder.*` | SetupAPI: the ports whose hardware IDs pass `IsCfa635HardwareId()`, opened and identified in turn. Never opens other serial ports. |
 | `src/windows/app.rc`, `resource.h` | Resources: the app icon (`LCDN_IDI_APP`), loaded at the DPI's size with `LoadIconMetric`. |
 | `resources/icon/` | The icon: OpenMoji's pager (CC BY-SA 4.0, attribution required), the cropped `icon.svg`, and `app.ico` from `tools/make-icon.py` (resvg + Pillow; regenerate and commit it after changing the SVG). |
 | `src/windows/app.manifest` | Per-monitor DPI awareness, UTF-8 code page, Common Controls 6. |
-| `test/` | Unit tests, plain `assert`. |
+| `test/` | Unit tests, plain `assert`. `fake-cfa635.h` is a pretend display (answers, refusals, silence, unplugging) for session and worker tests. |
 | `tools/fetch-vcpkg.sh` | Clones vcpkg at `vcpkg.json`'s `builtin-baseline` into `vendor/vcpkg` (ignored by git) and bootstraps it. |
 | `tools/check-header-guards.py` | Header guard check (CI's format job). |
 | `.github/workflows/ci.yml` | Conventional Commits (PRs), format, Linux (core build, clang-tidy, tests, 90% line coverage), Windows (app build, tests, `--version`). |
@@ -30,6 +36,7 @@ Notes for coding agents. What the app is and its roadmap are in
 - One command at a time: wait for its response (type `0x40 | code`) or error (`0xC0 | code`), up to 250 ms, then retry. Key reports (`0x80`, data 1-6 press, 7-12 release: up, down, left, right, enter, exit) arrive in between.
 - LEDs are GPO 5-12 via command 34: LED n (0 = top) green die `11 - 2n`, red die `12 - 2n`, value 0-100 (PWM).
 - Command 4 (store boot state) writes flash: only when the user asks.
+- USB hardware IDs: `VID_223B&PID_0005` on the owner's CFA635 (Device Manager). Any `VID_223B` (Crystalfontz) counts, since third-party driver lists also give `PID_000B` and `PID_0002`; `VID_0403&PID_FC0D` (FTDI) is older hardware, also from those lists. The port must answer Get Version either way.
 
 ## Traps
 

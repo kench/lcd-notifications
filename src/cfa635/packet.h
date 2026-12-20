@@ -73,6 +73,20 @@ Packet ClearScreen();
 // it would run past the end of the row.
 std::optional<Packet> SendDataToLcd(int column, int row, std::string_view text);
 
+// Key masks for ConfigureKeyReporting (datasheet, command 23).
+inline constexpr uint8_t kKeyMaskUp = 0x01;
+inline constexpr uint8_t kKeyMaskEnter = 0x02;
+inline constexpr uint8_t kKeyMaskExit = 0x04;
+inline constexpr uint8_t kKeyMaskLeft = 0x08;
+inline constexpr uint8_t kKeyMaskRight = 0x10;
+inline constexpr uint8_t kKeyMaskDown = 0x20;
+inline constexpr uint8_t kAllKeys = 0x3F;
+
+// Which key presses and releases the display reports (0x80 packets).
+// Nullopt if a mask has bits outside kAllKeys.
+std::optional<Packet> ConfigureKeyReporting(uint8_t press_mask,
+                                            uint8_t release_mask);
+
 // Sets GPIO `index` (0-12) to `value` (0 low, 1-99 PWM duty cycle, 100
 // high). Nullopt if either is out of range.
 std::optional<Packet> SetGpio(int index, int value);
