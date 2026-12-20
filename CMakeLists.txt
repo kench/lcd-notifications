@@ -80,6 +80,7 @@ lcdn_enable_coverage(lcdn_core)
 if(WIN32)
   add_executable(lcd-notifications WIN32
     src/windows/main.cc
+    src/windows/autostart.cc
     src/windows/display-finder.cc
     src/windows/obs-settings.cc
     src/windows/serial-port.cc

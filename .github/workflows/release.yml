@@ -95,11 +95,25 @@ jobs:
             > "$name/THIRD-PARTY-NOTICES.txt"
           7z a -tzip -bso0 "$name.zip" "$name"
 
+      - name: Install NSIS
+        run: choco install nsis --version 3.13.0 --no-progress -y
+
+      # From the same files as the zip.
+      - name: Build the installer
+        run: |
+          name="lcd-notifications-$VERSION-windows-x64"
+          .github/scripts/build-installer.sh "$VERSION" "$name" "$name-setup.exe"
+
+      - name: Test the installer
+        run: .github/scripts/test-installer.sh "./lcd-notifications-$VERSION-windows-x64-setup.exe" "$VERSION"
+
       - name: Upload
         uses: actions/upload-artifact@v7
         with:
           name: lcd-notifications-windows-x64
-          path: lcd-notifications-*.zip
+          path: |
+            lcd-notifications-*.zip
+            lcd-notifications-*-setup.exe
           if-no-files-found: error
 
   release:
@@ -116,7 +130,7 @@ jobs:
           merge-multiple: true
 
       - name: Checksums
-        run: sha256sum lcd-notifications-*.zip | tee SHA256SUMS
+        run: sha256sum lcd-notifications-*.zip lcd-notifications-*-setup.exe | tee SHA256SUMS
 
       - name: Create the release
         env:
@@ -124,4 +138,4 @@ jobs:
         run: |
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
             --title "LCD Notifications ${{ needs.check.outputs.version }}" --generate-notes \
-            lcd-notifications-*.zip SHA256SUMS
+            lcd-notifications-*.zip lcd-notifications-*-setup.exe SHA256SUMS

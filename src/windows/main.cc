@@ -24,6 +24,7 @@
 #include "obs-panel.h"
 #include "obs/client.h"
 #include "options.h"
+#include "windows/autostart.h"
 #include "windows/display-finder.h"
 #include "windows/obs-settings.h"
 #include "windows/resource.h"
@@ -51,6 +52,7 @@ enum MenuCommand : UINT {
   kMenuDisplay,
   kMenuObsStatus,
   kMenuObsSettings,
+  kMenuStartAtSignIn,
   kMenuQuit,
 };
 
@@ -214,12 +216,33 @@ void ShowMenu(const TrayApp& app, int x, int y) {
   AppendMenuW(menu, MF_STRING | MF_GRAYED, kMenuObsStatus, obs_status.c_str());
   AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
   AppendMenuW(menu, MF_STRING, kMenuObsSettings, L"OBS connection...");
+  AppendMenuW(
+      menu,
+      MF_STRING | (lcdn::windows::StartsAtSignIn() ? MF_CHECKED : MF_UNCHECKED),
+      kMenuStartAtSignIn, L"Start at sign-in");
   AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
   AppendMenuW(menu, MF_STRING, kMenuQuit, L"Quit");
   // Without this the menu doesn't close when the user clicks elsewhere.
   SetForegroundWindow(app.window);
   TrackPopupMenuEx(menu, TPM_RIGHTBUTTON, x, y, app.window, nullptr);
   DestroyMenu(menu);
+}
+
+// Stops OBS and the display (leaving "Not running" on it) and removes the
+// tray icon. Safe to call more than once.
+void ShutDown(TrayApp& app) {
+  KillTimer(app.window, kObsTimerId);
+  if (app.obs) {
+    app.obs->Stop();
+    app.obs.reset();
+  }
+  if (app.display) {
+    // Stop() sends the goodbye, then closes the port.
+    ShowStopped(*app.display);
+    app.display->Stop();
+    app.display.reset();
+  }
+  RemoveTrayIcon(app);
 }
 
 LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wparam,
@@ -249,6 +272,12 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wparam,
     case WM_COMMAND:
       if (LOWORD(wparam) == kMenuQuit) {
         DestroyWindow(window);
+      } else if (LOWORD(wparam) == kMenuStartAtSignIn) {
+        if (!lcdn::windows::SetStartAtSignIn(
+                !lcdn::windows::StartsAtSignIn())) {
+          MessageBoxW(window, L"The setting couldn't be saved.", kAppName,
+                      MB_OK | MB_ICONWARNING);
+        }
       } else if (LOWORD(wparam) == kMenuObsSettings && app->obs &&
                  lcdn::windows::EditObsSettings(app->instance, window)) {
         app->obs->Start(lcdn::windows::LoadObsSettings());
@@ -271,17 +300,19 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wparam,
         ShowObs(*app);
       }
       return 0;
+    // Windows is signing out or shutting down, or the installer's Restart
+    // Manager wants the app closed: the process may end as soon as
+    // WM_ENDSESSION returns, so say goodbye now. (The installer itself sends
+    // WM_CLOSE, which ends in WM_DESTROY.)
+    case WM_QUERYENDSESSION:
+      return TRUE;
+    case WM_ENDSESSION:
+      if (wparam != FALSE) {
+        ShutDown(*app);
+      }
+      return 0;
     case WM_DESTROY:
-      KillTimer(window, kObsTimerId);
-      if (app->obs) {
-        app->obs->Stop();
-      }
-      if (app->display) {
-        // Stop() sends the goodbye, then closes the port.
-        ShowStopped(*app->display);
-        app->display->Stop();
-      }
-      RemoveTrayIcon(*app);
+      ShutDown(*app);
       PostQuitMessage(0);
       return 0;
     default:

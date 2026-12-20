@@ -88,5 +88,6 @@ cmake --preset=default
 2. After it merges and CI passes on `main`, tag the merge commit and push
    only that tag: `git tag v0.2.0 <sha>` and `git push origin v0.2.0`.
 3. The Release workflow checks that the tag matches the version and is on
-   `main`, builds and tests on Windows, and publishes the GitHub release.
+   `main`, builds and tests on Windows, builds the installer and tests it
+   (install, upgrade, uninstall), and publishes the GitHub release.
    Never move or re-push a tag.

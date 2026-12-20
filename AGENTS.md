@@ -30,9 +30,11 @@ Notes for coding agents. What the app is and its roadmap are in
 | `tools/fetch-vcpkg.sh` | Clones vcpkg at `vcpkg.json`'s `builtin-baseline` into `vendor/vcpkg` (ignored by git) and bootstraps it. |
 | `tools/check-header-guards.py` | Header guard check (CI's format job). |
 | `.github/workflows/ci.yml` | Conventional Commits (PRs), format, Linux (core build, clang-tidy, tests, 90% line coverage), Windows (app build, tests, `--version`). |
-| `.github/workflows/release.yml` | On a `v*` tag: checks it against `CMakeLists.txt` and `main`, builds on Windows, publishes the zip and SHA256SUMS. |
+| `.github/workflows/release.yml` | On a `v*` tag: checks it against `CMakeLists.txt` and `main`, builds on Windows, builds and tests the installer, publishes the zip, the setup `.exe` and SHA256SUMS. |
+| `packaging/windows/installer.nsi` | The NSIS installer: per user (no admin), `%LOCALAPPDATA%\Programs\LCD Notifications`, Start menu shortcut, Settings > Apps entry; closes the running app (WM_CLOSE to its window class) before upgrading or uninstalling. |
 | `.github/workflows/sbom.yml` | Checks `sbom.cdx.json` is current on PRs that change dependencies or the version. |
-| `.github/scripts/` | Commit-subject check, SBOM generator, third-party notices for releases. |
+| `.github/scripts/` | Commit-subject check, SBOM generator, third-party notices for releases, `build-installer.sh` and `test-installer.sh` (silent install, upgrade over a running copy, uninstall). |
+| `src/windows/autostart.*` | "Start at sign-in": the `LCD Notifications` value in HKCU's `Run` key (the installer uses the same name). |
 
 ## CFA635 facts (datasheet CFA635-xxx-KU, 2018-05-23, firmware u2.6)
 
@@ -70,4 +72,7 @@ The owner's display. Same packets, CRC, error type (`0xC0 | code`), text (31: co
 - Clang's `-Wmissing-designated-field-initializers` (via clang-tidy): name every field in a designated initializer, `Packet{.type = 0x80, .data = {}}`. A braced initializer inside `assert()` needs extra parentheses.
 - clang-format sorts a test's own header (`options.h` for `test/options.cc`) first; `#undef NDEBUG` stays the first line.
 - **The icon is CC BY-SA 4.0, not Apache-2.0.** Keep the OpenMoji attribution in `resources/icon/README.md`, the README and `THIRD-PARTY-NOTICES.txt` (`.github/scripts/third-party-notices.sh`). A changed icon stays CC BY-SA 4.0 and must say what changed.
+- **The installer is NSIS, not MSI**: WiX 6 and later come under the Open Source Maintenance Fee EULA (WiX 7 needs it accepted in the build), and the owner chose NSIS (zlib licence) instead. NSIS is pinned in CI (`NSIS_VERSION`, from Chocolatey) and in `release.yml`.
+- The window class `LcdNotificationsTray` and the Run value name `LCD Notifications` are shared with `installer.nsi`: renaming either breaks upgrades or leaves a dead sign-in entry.
+- In Git Bash, pass makensis and Windows tools `-D...` or `//S`, not `/D...` or `/S`: MSYS rewrites a leading `/` as a path.
 - Runner images are pinned (`ubuntu-26.04`, `windows-2025-vs2026`), as in Boson; the `ci-windows` preset's generator must match the image's Visual Studio.
