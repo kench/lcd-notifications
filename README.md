@@ -16,10 +16,10 @@ Skeleton (version 0.1.0). It has:
 
 ## Roadmap
 
-1. **Display connection:** find the CFA635's virtual COM port (SetupAPI,
-   confirmed with the Get Version command), a serial worker thread with
-   overlapped I/O, one command in flight with a 250 ms timeout and retries,
-   reconnect on unplug and after sleep.
+1. ~~**Display connection:**~~ done: the app finds the CFA635's COM port by
+   its USB hardware ID, checks it with Get Version, shows its name and status,
+   lights the top LED green, and finds the display again after an unplug or
+   sleep.
 2. **Custom messages:** presets in `settings.json`, picked from the tray menu,
    and a `lcdctl` command that sends a message over a named pipe (for
    scripts, Stream Deck and Task Scheduler).

@@ -1,8 +1,9 @@
 // The Windows app: a notification-area (tray) icon with a menu. It owns no
 // visible window; a hidden one receives the icon's messages.
 //
-// Nothing talks to the display or OBS yet. Next: a serial worker thread for
-// the CFA635 (src/cfa635/), then the OBS WebSocket client.
+// A DisplayWorker keeps the CFA635 showing the app's name and status, and
+// finds the display again after an unplug or sleep. Next: custom messages,
+// then the OBS WebSocket client.
 
 #include <windows.h>
 // After windows.h, which these need.
@@ -12,8 +13,12 @@
 
 #include <cstdlib>
 #include <cwchar>
+#include <memory>
+#include <string>
 
+#include "display-worker.h"
 #include "options.h"
+#include "windows/display-finder.h"
 #include "windows/resource.h"
 
 namespace {
@@ -24,17 +29,29 @@ constexpr wchar_t kWindowClass[] = L"LcdNotificationsTray";
 constexpr wchar_t kSingleInstanceMutex[] = L"Local\\LcdNotifications";
 
 constexpr UINT kTrayMessage = WM_APP + 1;
+// Posted by the display worker's thread: it has events for TakeEvents().
+constexpr UINT kDisplayMessage = WM_APP + 2;
 constexpr UINT kTrayIconId = 1;
 constexpr UINT_PTR kQuitTimerId = 1;
 
-enum MenuCommand : UINT { kMenuVersion = 1, kMenuQuit };
+enum MenuCommand : UINT { kMenuVersion = 1, kMenuDisplay, kMenuQuit };
+
+// The top LED (0) while the app runs: green.
+constexpr lcdn::LedColor kRunningLed{.red = 0, .green = 100};
 
 struct TrayApp {
   HWND window = nullptr;
   HICON icon = nullptr;
   // Explorer broadcasts this after it restarts; the icon must be added again.
   UINT taskbar_created = 0;
+  std::unique_ptr<lcdn::DisplayWorker> display;
+  // For the tooltip and the menu: where the display is, or that it isn't.
+  std::wstring display_status = L"Looking for the display";
 };
+
+std::wstring Widen(const std::string& ascii) {
+  return {ascii.begin(), ascii.end()};
+}
 
 // The app's icon (resources/icon/app.ico) at the size Windows uses for
 // `metric` at the current DPI, or the generic application icon if it's
@@ -61,13 +78,61 @@ bool AddTrayIcon(const TrayApp& app) {
   data.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP | NIF_SHOWTIP;
   data.uCallbackMessage = kTrayMessage;
   data.hIcon = app.icon;
-  wcsncpy_s(data.szTip, kAppName, _TRUNCATE);
+  const std::wstring tip = std::wstring(kAppName) + L"\n" + app.display_status;
+  wcsncpy_s(data.szTip, tip.c_str(), _TRUNCATE);
   if (!Shell_NotifyIconW(NIM_ADD, &data)) {
     return false;
   }
   // Version 4: the callback's lParam holds the event, wParam the position.
   data.uVersion = NOTIFYICON_VERSION_4;
   return Shell_NotifyIconW(NIM_SETVERSION, &data) != FALSE;
+}
+
+void UpdateTooltip(const TrayApp& app) {
+  NOTIFYICONDATAW data = IconData(app);
+  data.uFlags = NIF_TIP | NIF_SHOWTIP;
+  const std::wstring tip = std::wstring(kAppName) + L"\n" + app.display_status;
+  wcsncpy_s(data.szTip, tip.c_str(), _TRUNCATE);
+  Shell_NotifyIconW(NIM_MODIFY, &data);
+}
+
+// Reads the display worker's events: connections change the status shown in
+// the tooltip and menu. Key presses aren't used yet.
+void HandleDisplayEvents(TrayApp& app) {
+  if (!app.display) {
+    return;
+  }
+  for (const lcdn::DisplayEvent& event : app.display->TakeEvents()) {
+    switch (event.type) {
+      case lcdn::DisplayEvent::Type::kConnected:
+        app.display_status = L"Display on " + Widen(event.detail);
+        break;
+      case lcdn::DisplayEvent::Type::kDisconnected:
+        app.display_status = L"Looking for the display";
+        break;
+      case lcdn::DisplayEvent::Type::kKey:
+        break;
+    }
+  }
+  UpdateTooltip(app);
+}
+
+// What the display shows while the app runs.
+void ShowRunning(lcdn::DisplayWorker& display) {
+  display.SetRow(0, "LCD Notifications");
+  display.SetRow(1, "v" LCDN_VERSION);
+  display.SetRow(2, "");
+  display.SetRow(3, "Ready");
+  display.SetLed(0, kRunningLed);
+}
+
+// What it's left showing after the app quits.
+void ShowStopped(lcdn::DisplayWorker& display) {
+  display.SetRow(0, "LCD Notifications");
+  display.SetRow(1, "");
+  display.SetRow(2, "");
+  display.SetRow(3, "Not running");
+  display.SetLed(0, {.red = 0, .green = 0});
 }
 
 void RemoveTrayIcon(const TrayApp& app) {
@@ -82,6 +147,8 @@ void ShowMenu(const TrayApp& app, int x, int y) {
   }
   AppendMenuW(menu, MF_STRING | MF_GRAYED, kMenuVersion,
               L"LCD Notifications " LCDN_VERSION_W);
+  AppendMenuW(menu, MF_STRING | MF_GRAYED, kMenuDisplay,
+              app.display_status.c_str());
   AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
   AppendMenuW(menu, MF_STRING, kMenuQuit, L"Quit");
   // Without this the menu doesn't close when the user clicks elsewhere.
@@ -119,12 +186,20 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wparam,
         DestroyWindow(window);
       }
       return 0;
+    case kDisplayMessage:
+      HandleDisplayEvents(*app);
+      return 0;
     case WM_TIMER:
       if (wparam == kQuitTimerId) {
         DestroyWindow(window);
       }
       return 0;
     case WM_DESTROY:
+      if (app->display) {
+        // Stop() sends the goodbye, then closes the port.
+        ShowStopped(*app->display);
+        app->display->Stop();
+      }
       RemoveTrayIcon(*app);
       PostQuitMessage(0);
       return 0;
@@ -192,6 +267,14 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE /*previous*/,
     // session): keep running, TaskbarCreated adds the icon later.
     OutputDebugStringW(L"LCD Notifications: couldn't add the tray icon\n");
   }
+
+  // Started after the window exists: its events are posted to it.
+  HWND window = app.window;
+  app.display = std::make_unique<lcdn::DisplayWorker>(
+      lcdn::windows::OpenDisplay,
+      [window] { PostMessageW(window, kDisplayMessage, 0, 0); });
+  ShowRunning(*app.display);
+  app.display->Start();
 
   const UINT quit_after_ms =
       lcdn::ParseQuitAfterMs(std::getenv(lcdn::kQuitAfterMsEnv));
