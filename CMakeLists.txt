@@ -72,12 +72,16 @@ if(WIN32)
   add_executable(lcd-notifications WIN32
     src/windows/main.cc
     src/windows/app.manifest
+    src/windows/app.rc
   )
-  target_link_libraries(lcd-notifications PRIVATE lcdn_core shell32)
+  # comctl32: LoadIconMetric, for icons at the right size for the DPI.
+  target_link_libraries(lcd-notifications PRIVATE lcdn_core shell32 comctl32)
+  # C++ only: rc.exe (app.rc) gets the target's definitions too, and the
+  # quoted ones needn't reach it.
   target_compile_definitions(lcd-notifications PRIVATE
-    UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX
-    LCDN_VERSION="${PROJECT_VERSION}"
-    LCDN_VERSION_W=L"${PROJECT_VERSION}"
+    $<$<COMPILE_LANGUAGE:CXX>:UNICODE;_UNICODE;WIN32_LEAN_AND_MEAN;NOMINMAX>
+    $<$<COMPILE_LANGUAGE:CXX>:LCDN_VERSION="${PROJECT_VERSION}">
+    $<$<COMPILE_LANGUAGE:CXX>:LCDN_VERSION_W=L"${PROJECT_VERSION}">
   )
   install(TARGETS lcd-notifications DESTINATION .)
 

@@ -1,9 +1,10 @@
 #!/bin/sh
-# Writes sbom.cdx.json: the CycloneDX 1.6 SBOM of lcd-notifications and the vcpkg
-# ports it links, read from the SPDX files vcpkg installs with each port. Run it
-# from the repository's root after a configure (or `vcpkg install`) has filled
-# build/vcpkg_installed, whenever vcpkg.json or the version changes, and commit
-# the result; the SBOM workflow checks it is current.
+# Writes sbom.cdx.json: the CycloneDX 1.6 SBOM of lcd-notifications, the vcpkg
+# ports it links (read from the SPDX files vcpkg installs with each port) and its
+# icon (OpenMoji; keep the version below in step with resources/icon/README.md).
+# Run it from the repository's root after a configure (or `vcpkg install`) has
+# filled build/vcpkg_installed, whenever vcpkg.json, the version or the icon
+# changes, and commit the result; the SBOM workflow checks it is current.
 #
 #   .github/scripts/sbom.sh [vcpkg-installed-dir]
 #
@@ -41,7 +42,7 @@ jq -n --arg version "$version" '
           licenses: [{license: {id: "Apache-2.0"}}]
         }
       },
-      components: map({
+      components: (map({
         type: "library",
         "bom-ref": .name,
         name: .name,
@@ -51,8 +52,16 @@ jq -n --arg version "$version" '
                 | .referenceLocator | sub("\\?.*$"; "")] | first),
         externalReferences: [{type: "website", url: .homepage}
                              | select(.url != null)]
-      }),
-      dependencies: [{ref: "lcd-notifications", dependsOn: map(.name)}]
+      }) + [{
+        type: "data",
+        "bom-ref": "openmoji",
+        name: "openmoji",
+        version: "17.0.0",
+        description: "The app icon: the pager emoji (U+1F4DF), cropped (resources/icon/)",
+        licenses: [{license: {id: "CC-BY-SA-4.0"}}],
+        externalReferences: [{type: "website", url: "https://openmoji.org/"}]
+      }]),
+      dependencies: [{ref: "lcd-notifications", dependsOn: (map(.name) + ["openmoji"])}]
     }
 ' "$@" >sbom.cdx.json
 echo "sbom.cdx.json: $(jq '.components | length' sbom.cdx.json) components"

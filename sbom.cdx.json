@@ -53,6 +53,26 @@
           "url": "https://github.com/nlohmann/json"
         }
       ]
+    },
+    {
+      "type": "data",
+      "bom-ref": "openmoji",
+      "name": "openmoji",
+      "version": "17.0.0",
+      "description": "The app icon: the pager emoji (U+1F4DF), cropped (resources/icon/)",
+      "licenses": [
+        {
+          "license": {
+            "id": "CC-BY-SA-4.0"
+          }
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "website",
+          "url": "https://openmoji.org/"
+        }
+      ]
     }
   ],
   "dependencies": [
@@ -60,7 +80,8 @@
       "ref": "lcd-notifications",
       "dependsOn": [
         "ixwebsocket",
-        "nlohmann-json"
+        "nlohmann-json",
+        "openmoji"
       ]
     }
   ]

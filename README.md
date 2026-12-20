@@ -11,8 +11,8 @@ Skeleton (version 0.1.0). It has:
 - The CFA635 packet protocol in portable C++: CRC, packet encoding, a parser
   that resynchronises after bad bytes, and builders for text, LEDs, ping and
   key reports (`src/cfa635/`, with unit tests).
-- A Windows tray app with a Quit menu (`src/windows/main.cc`). It doesn't
-  open the display yet.
+- A Windows tray app with a Quit menu and its own icon
+  (`src/windows/main.cc`). It doesn't open the display yet.
 
 ## Roadmap
 
@@ -60,4 +60,7 @@ this README, the license and the third-party notices) and `SHA256SUMS`.
 
 ## License
 
-Apache License 2.0; see [LICENSE](LICENSE).
+Apache License 2.0; see [LICENSE](LICENSE). The app icon is OpenMoji's
+pager emoji, cropped, under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/):
+all emojis designed by [OpenMoji](https://openmoji.org/) – the open-source
+emoji and icon project. See [resources/icon/README.md](resources/icon/README.md).

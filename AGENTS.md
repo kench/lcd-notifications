@@ -12,6 +12,8 @@ Notes for coding agents. What the app is and its roadmap are in
 | `src/cfa635/packet.*` | `Packet`, `Encode()`, command builders (`SendDataToLcd`, `SetGpio`, `SetLed`, `Ping`…), `ParseKeyActivity()`, and `PacketParser`, which resynchronises after bad bytes. |
 | `src/options.*` | `ParseQuitAfterMs()` and `kQuitAfterMsEnv` (`LCDN_QUIT_AFTER_MS`): the app quits on its own after that long. Tests and CI use it. |
 | `src/windows/main.cc` | The Windows app: hidden window, tray icon, menu, single-instance mutex, `--version`. Windows only, not in `lcdn_core`, not clang-tidied. |
+| `src/windows/app.rc`, `resource.h` | Resources: the app icon (`LCDN_IDI_APP`), loaded at the DPI's size with `LoadIconMetric`. |
+| `resources/icon/` | The icon: OpenMoji's pager (CC BY-SA 4.0, attribution required), the cropped `icon.svg`, and `app.ico` from `tools/make-icon.py` (resvg + Pillow; regenerate and commit it after changing the SVG). |
 | `src/windows/app.manifest` | Per-monitor DPI awareness, UTF-8 code page, Common Controls 6. |
 | `test/` | Unit tests, plain `assert`. |
 | `tools/fetch-vcpkg.sh` | Clones vcpkg at `vcpkg.json`'s `builtin-baseline` into `vendor/vcpkg` (ignored by git) and bootstraps it. |
@@ -37,4 +39,5 @@ Notes for coding agents. What the app is and its roadmap are in
 - **vcpkg binary caches** are keyed on `vcpkg.json` per job (`vcpkg-linux-…`, `vcpkg-windows-…`); the release and SBOM workflows only read them.
 - Clang's `-Wmissing-designated-field-initializers` (via clang-tidy): name every field in a designated initializer, `Packet{.type = 0x80, .data = {}}`. A braced initializer inside `assert()` needs extra parentheses.
 - clang-format sorts a test's own header (`options.h` for `test/options.cc`) first; `#undef NDEBUG` stays the first line.
+- **The icon is CC BY-SA 4.0, not Apache-2.0.** Keep the OpenMoji attribution in `resources/icon/README.md`, the README and `THIRD-PARTY-NOTICES.txt` (`.github/scripts/third-party-notices.sh`). A changed icon stays CC BY-SA 4.0 and must say what changed.
 - Runner images are pinned (`ubuntu-26.04`, `windows-2025-vs2026`), as in Boson; the `ci-windows` preset's generator must match the image's Visual Studio.
