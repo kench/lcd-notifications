@@ -18,6 +18,8 @@ env:
   # Keep in sync with CONTRIBUTING.md.
   CLANG_FORMAT_VERSION: 23.1.8
   CLANG_TIDY_VERSION: 23.1.7
+  # The installer's compiler (packaging/windows/installer.nsi), from Chocolatey.
+  NSIS_VERSION: 3.13.0
 
 jobs:
   conventional-commits:
@@ -172,9 +174,29 @@ jobs:
           out=$(build/Release/lcd-notifications.exe --version | tr -d '\r')
           test "$out" = "lcd-notifications $version" || { echo "::error::got: $out"; exit 1; }
 
+      - name: Install NSIS
+        run: choco install nsis --version "$NSIS_VERSION" --no-progress -y
+
+      - name: Build the installer
+        run: |
+          version=$(sed -n 's/^project(LcdNotifications VERSION \([0-9.]*\) .*/\1/p' CMakeLists.txt)
+          mkdir stage
+          cp build/Release/lcd-notifications.exe README.md LICENSE stage/
+          .github/scripts/third-party-notices.sh build/vcpkg_installed/x64-windows-static \
+            > stage/THIRD-PARTY-NOTICES.txt
+          .github/scripts/build-installer.sh "$version" stage \
+            "lcd-notifications-$version-windows-x64-setup.exe"
+
+      - name: Test the installer
+        run: |
+          version=$(sed -n 's/^project(LcdNotifications VERSION \([0-9.]*\) .*/\1/p' CMakeLists.txt)
+          .github/scripts/test-installer.sh "./lcd-notifications-$version-windows-x64-setup.exe" "$version"
+
       - name: Upload the app
         uses: actions/upload-artifact@v7
         with:
           name: lcd-notifications-windows-x64
-          path: build/Release/lcd-notifications.exe
+          path: |
+            build/Release/lcd-notifications.exe
+            lcd-notifications-*-setup.exe
           if-no-files-found: error

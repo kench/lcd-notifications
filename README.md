@@ -22,16 +22,23 @@ Your own messages and OBS Studio come next (see the roadmap).
 Needs Windows 10 or 11 (64-bit) and the display on USB; Windows installs
 its driver itself.
 
-1. Download `lcd-notifications-<version>-windows-x64.zip` from the
-   [Releases](https://github.com/kench/lcd-notifications/releases) page and
-   unzip it anywhere. There's no installer: it's one `.exe`.
-2. Start `lcd-notifications.exe`. The app isn't signed yet, so Windows
-   SmartScreen may stop it: choose **More info**, then **Run anyway**.
-3. It runs in the notification area (by the clock; it may be under the
-   **^** arrow). Right-click the icon for the menu and **Quit**.
+1. From the [Releases](https://github.com/kench/lcd-notifications/releases)
+   page, download `lcd-notifications-<version>-windows-x64-setup.exe` and run
+   it. It installs for your account only, with no administrator prompt, into
+   `%LOCALAPPDATA%\Programs\LCD Notifications`, and adds a Start menu
+   shortcut. Running a newer one upgrades it, closing the app first.
+   The app isn't signed yet, so Windows SmartScreen may stop the installer:
+   choose **More info**, then **Run anyway**.
+2. It runs in the notification area (by the clock; it may be under the
+   **^** arrow). Right-click the icon for the menu: **Start at sign-in**,
+   **OBS connection...** and **Quit**.
+3. To uninstall: **Settings → Apps → Installed apps → LCD Notifications**.
+   Your settings stay, in `HKEY_CURRENT_USER\Software\LcdNotifications`
+   and, for the OBS password, Credential Manager (`LcdNotifications:OBS`).
 
-To start it when you sign in, put a shortcut to it in your Startup folder
-(press Win+R and run `shell:startup`).
+Without installing: the release's `...-windows-x64.zip` holds the same
+`.exe`; unzip it anywhere and run it. A silent install is
+`lcd-notifications-<version>-windows-x64-setup.exe /S`.
 
 If the tooltip keeps saying "Looking for the display", check Device Manager:
 the display should be under **Ports (COM & LPT)**, and no other program
