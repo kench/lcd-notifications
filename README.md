@@ -6,13 +6,36 @@ own messages and the state of OBS Studio, and to control OBS from the keypad.
 
 ## Status
 
-Skeleton (version 0.1.0). It has:
+Version 0.1.0 connects to the display and shows that the app is running:
 
-- The CFA635 packet protocol in portable C++: CRC, packet encoding, a parser
-  that resynchronises after bad bytes, and builders for text, LEDs, ping and
-  key reports (`src/cfa635/`, with unit tests).
-- A Windows tray app with a Quit menu and its own icon
-  (`src/windows/main.cc`). It doesn't open the display yet.
+- It finds the display by its USB hardware ID (no other serial port is
+  opened), checks it answers as a CFA635 or CFA835, and shows "LCD
+  Notifications", the version and "Ready", with the top LED green.
+- It finds the display again after an unplug or sleep. The tray icon's
+  tooltip and menu say which COM port it's on, or that it's still looking.
+- On Quit the display shows "Not running" and the LED goes off.
+
+Your own messages and OBS Studio come next (see the roadmap).
+
+## Running it
+
+Needs Windows 10 or 11 (64-bit) and the display on USB; Windows installs
+its driver itself.
+
+1. Download `lcd-notifications-<version>-windows-x64.zip` from the
+   [Releases](https://github.com/kench/lcd-notifications/releases) page and
+   unzip it anywhere. There's no installer: it's one `.exe`.
+2. Start `lcd-notifications.exe`. The app isn't signed yet, so Windows
+   SmartScreen may stop it: choose **More info**, then **Run anyway**.
+3. It runs in the notification area (by the clock; it may be under the
+   **^** arrow). Right-click the icon for the menu and **Quit**.
+
+To start it when you sign in, put a shortcut to it in your Startup folder
+(press Win+R and run `shell:startup`).
+
+If the tooltip keeps saying "Looking for the display", check Device Manager:
+the display should be under **Ports (COM & LPT)**, and no other program
+(such as Crystalfontz's cfTest) may have its port open.
 
 ## Roadmap
 
