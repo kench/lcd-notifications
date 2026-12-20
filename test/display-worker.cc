@@ -95,7 +95,7 @@ void TestConnectsShowsAndReconnects() {
 
   // Every key reported, the screen cleared, then the wanted rows and LED 0
   // (green clamped to 100; red die GPO 12, green die GPO 11).
-  assert(WaitFor([&] { return display.row(3) == "cafe                "; }));
+  assert(WaitFor([&] { return display.row(3) == "caf\xA5                "; }));
   assert(display.row(0) == "LCD Notifications   ");
   assert(display.row(1) == std::string(20, ' '));
   assert(display.key_masks() ==

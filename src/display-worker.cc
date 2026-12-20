@@ -13,6 +13,7 @@
 #include <utility>
 #include <vector>
 
+#include "cfa635/charset.h"
 #include "cfa635/packet.h"
 #include "cfa635/screen.h"
 #include "cfa635/session.h"
@@ -66,10 +67,14 @@ void DisplayWorker::Stop() {
 }
 
 void DisplayWorker::SetRow(int row, std::string_view text) {
+  SetDisplayRow(row, cfa635::ToCgrom(text));
+}
+
+void DisplayWorker::SetDisplayRow(int row, std::string_view bytes) {
   if (row < 0 || row >= cfa635::kRows) {
     return;
   }
-  std::string fitted = cfa635::FitRow(text);
+  std::string fitted = cfa635::FitDisplayRow(bytes);
   const std::scoped_lock lock(mutex_);
   wanted_screen_[static_cast<size_t>(row)] = std::move(fitted);
 }

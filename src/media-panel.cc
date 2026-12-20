@@ -7,7 +7,7 @@
 #include <string>
 #include <string_view>
 
-#include "cfa635/ascii.h"
+#include "cfa635/charset.h"
 #include "cfa635/packet.h"
 #include "media/now-playing.h"
 
@@ -26,7 +26,7 @@ constexpr std::string_view kMarqueeGap = "   ";
 std::string_view StateMark(PlaybackState state) {
   switch (state) {
     case PlaybackState::kPlaying:
-      return ">";
+      return "\u25B6";  // ▶
     case PlaybackState::kPaused:
       return "||";
     case PlaybackState::kChanging:
@@ -34,7 +34,7 @@ std::string_view StateMark(PlaybackState state) {
     case PlaybackState::kStopped:
       break;
   }
-  return "[]";
+  return "\u25A1";  // □
 }
 
 // "> Spotify  1:23/3:45": the state, the player, and the time on the right.
@@ -49,8 +49,8 @@ std::string StatusRow(const NowPlaying& playing,
       time += "/" + media::FormatTime(*playing.duration);
     }
   }
-  std::string left = std::string(StateMark(playing.state)) + " " +
-                     cfa635::FoldToAscii(media::PlayerName(playing.app_id));
+  std::string left = cfa635::ToCgrom(std::string(StateMark(playing.state)) +
+                                     " " + media::PlayerName(playing.app_id));
   const size_t room = time.empty() ? kWidth : kWidth - time.size() - 1;
   if (left.size() > room) {
     left.resize(room);
@@ -92,9 +92,9 @@ std::array<std::string, cfa635::kRows> MediaPanel::Render(
     }
     return rows;
   }
-  const std::array<std::string, 3> track = {
-      cfa635::FoldToAscii(playing->title), cfa635::FoldToAscii(playing->artist),
-      cfa635::FoldToAscii(playing->album)};
+  const std::array<std::string, 3> track = {cfa635::ToCgrom(playing->title),
+                                            cfa635::ToCgrom(playing->artist),
+                                            cfa635::ToCgrom(playing->album)};
   if (track != track_) {
     track_ = track;
     track_since_ = now;

@@ -1,10 +1,17 @@
 #ifndef LCDN_SRC_CFA635_ASCII_H_
 #define LCDN_SRC_CFA635_ASCII_H_
 
+#include <cstddef>
+#include <optional>
 #include <string>
 #include <string_view>
 
 namespace lcdn::cfa635 {
+
+// Decodes the UTF-8 sequence at text[*i] (i < text.size()) and advances *i
+// past it. A malformed sequence decodes as nullopt, and *i moves past the
+// bytes read so far, at least one.
+std::optional<char32_t> DecodeUtf8(std::string_view text, size_t* i);
 
 // `text` (UTF-8) in printable ASCII, which the display shows as is: accented
 // Latin letters lose their accents ("Beyoncé" is "Beyonce", "Ø" is "O", "ß"

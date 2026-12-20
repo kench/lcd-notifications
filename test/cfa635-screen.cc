@@ -17,13 +17,14 @@ void TestFitRow() {
   assert(FitRow("Hi") == "Hi                  ");
   assert(FitRow("") == std::string(20, ' '));
   assert(FitRow("0123456789ABCDEFGHIJKLMNOP") == "0123456789ABCDEFGHIJ");
-  // Accents dropped (é, 2 bytes); one '?' for a control character, → (3
-  // bytes) and 📟 (4 bytes). FoldToAscii()'s own tests cover the rest.
+  // In the display's character set (ToCgrom()'s tests cover it): é (2
+  // bytes) and → (3 bytes) are the CGROM's, ~ is elsewhere in it; a control
+  // character and 📟 (4 bytes) have no form there.
   assert(FitRow("a\tb") == "a?b                 ");
-  assert(FitRow("caf\xC3\xA9") == "cafe                ");
-  assert(FitRow("\xE2\x86\x92 OBS") == "? OBS               ");
+  assert(FitRow("caf\xC3\xA9") == "caf\xA5                ");
+  assert(FitRow("\xE2\x86\x92 OBS") == "\xDF OBS               ");
   assert(FitRow("\xF0\x9F\x93\x9F!") == "?!                  ");
-  assert(FitRow("~ok") == "~ok                 ");
+  assert(FitRow("~ok") == "\xCEok                 ");
 }
 
 void TestDiffOfEqualScreensIsEmpty() {

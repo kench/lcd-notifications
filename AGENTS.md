@@ -17,7 +17,8 @@ Notes for coding agents. What the app is and its roadmap are in
 | `src/obs/sha256.*`, `base64.*` | SHA-256 and Base64 for obs-websocket's authentication string (no TLS library to borrow them from). |
 | `src/obs/protocol.*` | obs-websocket 5 messages: `AuthenticationString()`, `IdentifyMessage()`, `RequestMessage()`, and `ParseMessage()` into typed results (never throws). |
 | `src/obs/client.*` | `obs::Client`: ixwebsocket connection to OBS, identify, stream/record state, requests; reconnects except after a refused password (4009) or 4010/4011. |
-| `src/cfa635/ascii.*` | `FoldToAscii()`: UTF-8 to printable ASCII (accents dropped, `?` for the rest); `FitRow()` uses it. |
+| `src/cfa635/ascii.*` | `DecodeUtf8()`, and `FoldToAscii()`: UTF-8 to printable ASCII (accents dropped, `?` for the rest). |
+| `src/cfa635/charset.*` | `ToCgrom()`: UTF-8 to the display's character set (its CGROM; `FoldToAscii()` for what it lacks), and `CharsetTestRows()` (tray menu: Character test). `FitRow()` uses it. |
 | `src/media/now-playing.*` | `NowPlaying` (what Windows says is playing), `PlayerName()`, `PositionAt()`, `FormatTime()`, `MediaSummary()` (tooltip). |
 | `src/media-panel.*` | `Marquee()` (scrolling rows) and `MediaPanel`: the Now Playing page's rows, and its keys (Enter play/pause, Up previous, Down next). |
 | `src/pager.*` | `Pager`: Now Playing or OBS; Left/Right switch, OBS comes up while streaming or recording. |
@@ -49,6 +50,8 @@ Notes for coding agents. What the app is and its roadmap are in
 - LEDs are GPO 5-12 via command 34: LED n (0 = top) green die `11 - 2n`, red die `12 - 2n`, value 0-100 (PWM).
 - Command 4 (store boot state) writes flash: only when the user asks.
 - USB hardware IDs: `VID_223B&PID_0005` on the owner's display, a CFA835 (Device Manager: "Crystalfontz CFA835-USB"). Any `VID_223B` (Crystalfontz) counts, since third-party driver lists also give `PID_000B` and `PID_0002`; `VID_0403&PID_FC0D` (FTDI) is older hardware, also from those lists. The port must answer Get Version either way.
+
+- **The CGROM isn't ASCII** (both models, the same table: CFA635 figure 10, CFA835 figure 12). 0x24 is ¤, 0x40 ¡, 0x5B-0x5F Ä Ö Ñ Ü §, 0x60 ¿, 0x7B-0x7F ä ö ñ ü à; `$ @ [ \ ] ^ _ { | } ~` are at 0xA2, 0xA0, 0xFA-0xFC, 0x1D, 0xC4, 0xFD-0xFF and 0xCE, and there's no backtick. 0x00-0x0F are the 8 user-defined characters (command 9), twice. Send text through `ToCgrom()`, never raw.
 
 ## CFA835 (datasheet 2025-05-05, hardware h2v0, firmware f1v7)
 
