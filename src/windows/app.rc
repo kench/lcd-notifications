@@ -1,6 +1,28 @@
 // Windows resources, compiled by rc.exe (CMakeLists.txt lists this file).
+#include <windows.h>
+
 #include "resource.h"
 
 // The first icon in the file is the one Explorer shows for the .exe.
 // OpenMoji's pager, CC BY-SA 4.0: see resources/icon/README.md.
 LCDN_IDI_APP ICON "../../resources/icon/app.ico"
+
+// Tray menu > OBS connection.
+LCDN_IDD_OBS DIALOGEX 0, 0, 260, 152
+STYLE DS_MODALFRAME | DS_CENTER | DS_SHELLFONT | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "OBS connection"
+FONT 9, "Segoe UI"
+BEGIN
+  AUTOCHECKBOX "&Connect to OBS Studio", LCDN_IDC_OBS_ENABLED, 10, 10, 240, 12
+  LTEXT "&Host:", -1, 10, 31, 56, 10
+  EDITTEXT LCDN_IDC_OBS_HOST, 70, 29, 180, 14, ES_AUTOHSCROLL
+  LTEXT "&Port:", -1, 10, 51, 56, 10
+  EDITTEXT LCDN_IDC_OBS_PORT, 70, 49, 50, 14, ES_NUMBER
+  LTEXT "Pass&word:", -1, 10, 71, 56, 10
+  EDITTEXT LCDN_IDC_OBS_PASSWORD, 70, 69, 180, 14, ES_PASSWORD | ES_AUTOHSCROLL
+  LTEXT "Leave blank to keep the saved password.", -1, 70, 86, 180, 10
+  AUTOCHECKBOX "&Forget the saved password", LCDN_IDC_OBS_FORGET, 70, 98, 180, 12
+  LTEXT "In OBS: Tools > WebSocket Server Settings > Show Connect Info.", -1, 10, 114, 240, 10
+  DEFPUSHBUTTON "OK", IDOK, 146, 132, 50, 14
+  PUSHBUTTON "Cancel", IDCANCEL, 200, 132, 50, 14
+END

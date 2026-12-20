@@ -5,4 +5,12 @@
 // compiler only understands the preprocessor.
 #define LCDN_IDI_APP 101
 
+// The OBS connection dialog and its controls.
+#define LCDN_IDD_OBS 201
+#define LCDN_IDC_OBS_ENABLED 1001
+#define LCDN_IDC_OBS_HOST 1002
+#define LCDN_IDC_OBS_PORT 1003
+#define LCDN_IDC_OBS_PASSWORD 1004
+#define LCDN_IDC_OBS_FORGET 1005
+
 #endif  // LCDN_SRC_WINDOWS_RESOURCE_H_

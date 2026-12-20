@@ -14,14 +14,19 @@ Notes for coding agents. What the app is and its roadmap are in
 | `src/cfa635/identify.*` | `IsCfa635HardwareId()` (which USB serial ports may be a CFA635) and `Identify()` (Get Version must start with `CFA635:`). |
 | `src/cfa635/screen.*` | `FitRow()` (UTF-8 to a 20-byte row, `?` for anything not printable ASCII) and `Diff()` (the writes that turn one screen into another). |
 | `src/display-worker.*` | `DisplayWorker`: a thread that opens the display through an injected opener, sends only what changed, pings when idle, reconnects every 2 s, and reports connections and keys. |
+| `src/obs/sha256.*`, `base64.*` | SHA-256 and Base64 for obs-websocket's authentication string (no TLS library to borrow them from). |
+| `src/obs/protocol.*` | obs-websocket 5 messages: `AuthenticationString()`, `IdentifyMessage()`, `RequestMessage()`, and `ParseMessage()` into typed results (never throws). |
+| `src/obs/client.*` | `obs::Client`: ixwebsocket connection to OBS, identify, stream/record state, requests; reconnects except after a refused password (4009) or 4010/4011. |
+| `src/obs-panel.*` | `RenderObs()` (rows, LEDs 1-3), `ObsSummary()` (tooltip), and `ObsPanel`: keypad prompts that need Enter to confirm. |
 | `src/options.*` | `ParseQuitAfterMs()` and `kQuitAfterMsEnv` (`LCDN_QUIT_AFTER_MS`): the app quits on its own after that long. Tests and CI use it. |
 | `src/windows/main.cc` | The Windows app: hidden window, tray icon, menu, single-instance mutex, `--version`, and the `DisplayWorker` (status in the tooltip and menu). Windows only, not in `lcdn_core`, not clang-tidied. |
 | `src/windows/serial-port.*` | `SerialPort`: a COM port with overlapped I/O as a `Transport`. |
+| `src/windows/obs-settings.*` | OBS settings: host/port in `HKCU\Software\LcdNotifications\OBS`, password in Credential Manager (`LcdNotifications:OBS`), and the dialog (`app.rc`). |
 | `src/windows/display-finder.*` | SetupAPI: the ports whose hardware IDs pass `IsCfa635HardwareId()`, opened and identified in turn. Never opens other serial ports. |
 | `src/windows/app.rc`, `resource.h` | Resources: the app icon (`LCDN_IDI_APP`), loaded at the DPI's size with `LoadIconMetric`. |
 | `resources/icon/` | The icon: OpenMoji's pager (CC BY-SA 4.0, attribution required), the cropped `icon.svg`, and `app.ico` from `tools/make-icon.py` (resvg + Pillow; regenerate and commit it after changing the SVG). |
 | `src/windows/app.manifest` | Per-monitor DPI awareness, UTF-8 code page, Common Controls 6. |
-| `test/` | Unit tests, plain `assert`. `fake-cfa635.h` is a pretend display (answers, refusals, silence, unplugging) for session and worker tests. |
+| `test/` | Unit tests, plain `assert`. `fake-cfa635.h` is a pretend display (answers, refusals, silence, unplugging) for session and worker tests; `obs-client.cc` runs a pretend OBS on a local ixwebsocket server. |
 | `tools/fetch-vcpkg.sh` | Clones vcpkg at `vcpkg.json`'s `builtin-baseline` into `vendor/vcpkg` (ignored by git) and bootstraps it. |
 | `tools/check-header-guards.py` | Header guard check (CI's format job). |
 | `.github/workflows/ci.yml` | Conventional Commits (PRs), format, Linux (core build, clang-tidy, tests, 90% line coverage), Windows (app build, tests, `--version`). |
@@ -46,6 +51,14 @@ The owner's display. Same packets, CRC, error type (`0xC0 | code`), text (31: co
 - It answers within **500 ms**, not 250: `SessionOptions` waits 500.
 - Packets can carry up to 124 data bytes (ping, flash, graphics). `PacketParser` still drops anything over 22, which is fine while the app sends nothing that gets a longer answer.
 - Command 4 (store boot state) writes flash here too: only when the user asks. Command 5 restarts or powers off the module (or, with an ATX cable, the PC): never send it unasked.
+
+## obs-websocket 5 facts (docs/generated/protocol.md in obsproject/obs-websocket)
+
+- Messages are `{"op": n, "d": {...}}`: Hello 0, Identify 1, Identified 2, Event 5, Request 6, RequestResponse 7. Subprotocol `obswebsocket.json`. Nothing but one Identify may be sent before Identified (else close 4007).
+- Authentication: `base64(sha256(base64(sha256(password + salt)) + challenge))`, standard padded Base64.
+- Subscriptions used: General (1, for ExitStarted) and Outputs (64, StreamStateChanged / RecordStateChanged with `outputActive` and `outputState` "OBS_WEBSOCKET_OUTPUT_…").
+- Close codes: 4009 wrong password, 4010 unsupported RPC version, 4011 session invalidated ("must not automatically reconnect"). The client stops retrying after these until the settings change.
+- Never log, print or show the password; the dialog doesn't read it back.
 
 ## Traps
 
