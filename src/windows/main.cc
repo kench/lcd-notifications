@@ -6,6 +6,7 @@
 
 #include <windows.h>
 // After windows.h, which these need.
+#include <commctrl.h>
 #include <shellapi.h>
 #include <windowsx.h>
 
@@ -13,6 +14,7 @@
 #include <cwchar>
 
 #include "options.h"
+#include "windows/resource.h"
 
 namespace {
 
@@ -33,6 +35,18 @@ struct TrayApp {
   // Explorer broadcasts this after it restarts; the icon must be added again.
   UINT taskbar_created = 0;
 };
+
+// The app's icon (resources/icon/app.ico) at the size Windows uses for
+// `metric` at the current DPI, or the generic application icon if it's
+// missing. The caller destroys it.
+HICON LoadAppIcon(HINSTANCE instance, int metric) {
+  HICON icon = nullptr;
+  if (SUCCEEDED(LoadIconMetric(instance, MAKEINTRESOURCEW(LCDN_IDI_APP), metric,
+                               &icon))) {
+    return icon;
+  }
+  return CopyIcon(LoadIconW(nullptr, IDI_APPLICATION));
+}
 
 NOTIFYICONDATAW IconData(const TrayApp& app) {
   NOTIFYICONDATAW data{};
@@ -152,13 +166,17 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE /*previous*/,
   }
 
   TrayApp app;
-  app.icon = LoadIconW(nullptr, IDI_APPLICATION);
+  // The small size is the notification area's.
+  app.icon = LoadAppIcon(instance, LIM_SMALL);
+  HICON large_icon = LoadAppIcon(instance, LIM_LARGE);
   app.taskbar_created = RegisterWindowMessageW(L"TaskbarCreated");
 
   WNDCLASSEXW window_class{};
   window_class.cbSize = sizeof(window_class);
   window_class.lpfnWndProc = WindowProc;
   window_class.hInstance = instance;
+  window_class.hIcon = large_icon;
+  window_class.hIconSm = app.icon;
   window_class.lpszClassName = kWindowClass;
   if (RegisterClassExW(&window_class) == 0) {
     return 1;
@@ -186,6 +204,8 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE /*previous*/,
     TranslateMessage(&message);
     DispatchMessageW(&message);
   }
+  DestroyIcon(app.icon);
+  DestroyIcon(large_icon);
   if (mutex != nullptr) {
     CloseHandle(mutex);
   }

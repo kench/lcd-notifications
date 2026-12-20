@@ -1,0 +1,6 @@
+// Windows resources, compiled by rc.exe (CMakeLists.txt lists this file).
+#include "resource.h"
+
+// The first icon in the file is the one Explorer shows for the .exe.
+// OpenMoji's pager, CC BY-SA 4.0: see resources/icon/README.md.
+LCDN_IDI_APP ICON "../../resources/icon/app.ico"
