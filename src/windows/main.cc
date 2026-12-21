@@ -67,12 +67,16 @@ constexpr UINT_PTR kQuitTimerId = 1;
 constexpr UINT_PTR kObsTimerId = 2;
 constexpr UINT kObsTimerMs = 1000;
 // Four times a second: scrolling text, and the track's position.
+constexpr UINT_PTR kRenderTimerId = 3;
+constexpr UINT kRenderTimerMs = 250;
+// While Now Playing's pixels scroll on a CFA835: a frame each 1 px step.
+// (Windows' timers tick every 15.6 ms or so: 31 ms is two ticks.)
+constexpr UINT_PTR kScrollTimerId = 4;
+constexpr auto kScrollTimerMs = static_cast<UINT>(lcdn::kScrollFrame.count());
 // Whose forms of Chinese and Japanese characters Now Playing draws: Hong
 // Kong's, whose set (Big5-HKSCS) has Taiwan's, Cantonese characters and kana.
 // Until the setting for it.
 constexpr lcdn::cfa635::Region kCjkRegion = lcdn::cfa635::Region::kHongKong;
-constexpr UINT_PTR kRenderTimerId = 3;
-constexpr UINT kRenderTimerMs = 250;
 
 enum MenuCommand : UINT {
   kMenuVersion = 1,
@@ -98,6 +102,10 @@ struct TrayApp {
   std::unique_ptr<lcdn::DisplayWorker> display;
   // For the tooltip and the menu: where the display is, or that it isn't.
   std::wstring display_status = L"Looking for the display";
+  // The tooltip last shown, so it's only set when it changes.
+  std::wstring tooltip;
+  // Whether kScrollTimerId is running.
+  bool scroll_timer = false;
   std::unique_ptr<lcdn::obs::Client> obs;
   lcdn::ObsPanel obs_panel;
   std::unique_ptr<lcdn::windows::MediaWatcher> media;
@@ -196,10 +204,15 @@ bool AddTrayIcon(const TrayApp& app) {
   return Shell_NotifyIconW(NIM_SETVERSION, &data) != FALSE;
 }
 
-void UpdateTooltip(const TrayApp& app) {
+void UpdateTooltip(TrayApp& app) {
+  std::wstring text = TooltipText(app);
+  if (text == app.tooltip) {
+    return;
+  }
+  app.tooltip = std::move(text);
   NOTIFYICONDATAW data = IconData(app);
   data.uFlags = NIF_TIP | NIF_SHOWTIP;
-  wcsncpy_s(data.szTip, TooltipText(app).c_str(), _TRUNCATE);
+  wcsncpy_s(data.szTip, app.tooltip.c_str(), _TRUNCATE);
   Shell_NotifyIconW(NIM_MODIFY, &data);
 }
 
@@ -244,6 +257,7 @@ void Render(TrayApp& app) {
   }
   // The pages drawn as pixels on a CFA835; the rest are text.
   std::optional<lcdn::cfa635::Frame> frame;
+  bool scrolling = false;
   if (app.graphics_test_start) {
     if (app.display->graphics() && app.cjk_font) {
       frame = lcdn::GraphicsTestFrame(*app.cjk_font);
@@ -273,9 +287,20 @@ void Render(TrayApp& app) {
       app.display->SetDisplayRow(row, bytes);
       screen[static_cast<size_t>(row)] = lcdn::cfa635::FitDisplayRow(bytes);
     }
-    frame = app.cjk_font
-                ? app.media_panel.Draw(playing, now, *app.cjk_font, kCjkRegion)
-                : lcdn::cfa635::FrameFromScreen(screen);
+    if (app.cjk_font) {
+      frame = app.media_panel.Draw(playing, now, *app.cjk_font, kCjkRegion);
+      scrolling = app.display->graphics() && app.media_panel.scrolling();
+    } else {
+      frame = lcdn::cfa635::FrameFromScreen(screen);
+    }
+  }
+  if (scrolling != app.scroll_timer) {
+    app.scroll_timer = scrolling;
+    if (scrolling) {
+      SetTimer(app.window, kScrollTimerId, kScrollTimerMs, nullptr);
+    } else {
+      KillTimer(app.window, kScrollTimerId);
+    }
   }
   app.display->SetFrame(std::move(frame));
   for (int led = 1; led < lcdn::cfa635::kLedCount; ++led) {
@@ -382,6 +407,8 @@ void ShowMenu(const TrayApp& app, int x, int y) {
 void ShutDown(TrayApp& app) {
   KillTimer(app.window, kObsTimerId);
   KillTimer(app.window, kRenderTimerId);
+  KillTimer(app.window, kScrollTimerId);
+  app.scroll_timer = false;
   if (app.media) {
     app.media->Stop();
     app.media.reset();
@@ -461,7 +488,7 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wparam,
         if (status.stream.active || status.record.active) {
           app->obs->PollStatus();
         }
-      } else if (wparam == kRenderTimerId) {
+      } else if (wparam == kRenderTimerId || wparam == kScrollTimerId) {
         Render(*app);
       }
       return 0;

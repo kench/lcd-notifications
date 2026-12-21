@@ -55,9 +55,10 @@ Frame FrameFromScreen(const Screen& screen);
 // The whole frame as one image, placed on the screen.
 Image WholeFrame(const Frame& frame);
 
-// The images that turn `shown` into `wanted`: for each 16-pixel band (a text
-// row's height) with a change, one image from its first to its last changed
-// column. Empty if they're the same.
+// The images that turn `shown` into `wanted`: for each run of 16-pixel bands
+// (a text row's height) with changes, one image from the first to the last
+// changed column in them, so text taller than a band moves all at once.
+// Empty if they're the same.
 std::vector<Image> FrameChanges(const Frame& shown, const Frame& wanted);
 
 }  // namespace lcdn::cfa635

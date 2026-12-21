@@ -142,11 +142,24 @@ void TestWholeFrameAndChanges() {
   assert(strip.x >= 2 + (14 * 12) && strip.x + strip.width <= 2 + (15 * 12));
   assert(lcdn::cfa635::IsValid(strip));
 
-  // Two rows change: one strip each.
+  // Two rows apart change: one strip each.
   screen[0] = lcdn::cfa635::FitDisplayRow("Hello");
   assert(
       lcdn::cfa635::FrameChanges(shown, lcdn::cfa635::FrameFromScreen(screen))
           .size() == 2);
+
+  // Rows next to each other: one image over both, as wide as both changes.
+  lcdn::cfa635::Screen two = lcdn::cfa635::BlankScreen();
+  two[1] = lcdn::cfa635::FitDisplayRow("A");
+  two[2] = lcdn::cfa635::FitDisplayRow("   B");
+  const std::vector<Image> merged = lcdn::cfa635::FrameChanges(
+      lcdn::cfa635::FrameFromScreen(lcdn::cfa635::BlankScreen()),
+      lcdn::cfa635::FrameFromScreen(two));
+  assert(merged.size() == 1);
+  assert(merged[0].y == 2 + 16 && merged[0].height == 32);
+  assert(merged[0].x == 2 && merged[0].x + merged[0].width <= 2 + (4 * 12));
+  assert(merged[0].x + merged[0].width > 2 + (3 * 12));
+  assert(lcdn::cfa635::IsValid(merged[0]));
 }
 
 }  // namespace

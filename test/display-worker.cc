@@ -4,6 +4,7 @@
 #include <atomic>
 #include <cassert>
 #include <chrono>
+#include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <optional>
@@ -270,6 +271,40 @@ void TestFramesOnACfa835() {
   worker.Stop();
 }
 
+void TestFramesBackToBack() {
+  // Idle, the worker looks only every 1.5 s; while frames keep coming, each
+  // goes out as soon as it's set.
+  DisplayWorkerOptions options = kFast;
+  options.poll_interval = milliseconds(1500);
+  options.keepalive_interval = milliseconds(5000);
+  options.busy_poll_interval = milliseconds(2);
+  options.busy_time = milliseconds(1000);
+  FakeCfa635 display;
+  display.set_version("CFA835:h2.0,f1.7");
+  DisplayWorker worker(
+      [&] {
+        return OpenedDisplay{.transport = display.Connect(),
+                             .description = "COM3, CFA835:h2.0,f1.7",
+                             .graphics = true};
+      },
+      nullptr, options);
+  worker.SetFrame(Titled("Halo"));
+  worker.Start();
+  assert(WaitFor([&] { return display.images().size() == 1; }));
+  for (const char* title : {"Hale", "Hall", "Hell"}) {
+    const auto start = std::chrono::steady_clock::now();
+    const size_t sent = display.images().size();
+    worker.SetFrame(Titled(title));
+    assert(WaitFor([&] { return display.images().size() == sent + 1; }));
+    assert(std::chrono::steady_clock::now() - start < milliseconds(500));
+  }
+  // The same frame again sends nothing.
+  worker.SetFrame(Titled("Hell"));
+  std::this_thread::sleep_for(milliseconds(30));
+  assert(display.images().size() == 4);
+  worker.Stop();
+}
+
 void TestNoFramesForACfa635() {
   FakeCfa635 display;
   DisplayWorker worker(
@@ -298,6 +333,7 @@ int main() {
   TestUnpluggedWhileSendingText();
   TestNoDisplayAndNoOpener();
   TestFramesOnACfa835();
+  TestFramesBackToBack();
   TestNoFramesForACfa635();
   return 0;
 }

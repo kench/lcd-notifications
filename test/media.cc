@@ -131,14 +131,14 @@ void TestMarquee() {
 void TestPixelMarquee() {
   // Text that fits doesn't move.
   assert(PixelMarquee(240, 240, seconds{100}) == 0);
-  // 300 px in 240: held, then 40 px a second, until it's gone round once
-  // (300 px and the 32 px gap: 8.3 seconds).
+  // 300 px in 240: held, then 32 px a second, until it's gone round once
+  // (300 px and the 32 px gap: 10.375 seconds).
   assert(PixelMarquee(300, 240, milliseconds{0}) == 0);
   assert(PixelMarquee(300, 240, milliseconds{1999}) == 0);
-  assert(PixelMarquee(300, 240, milliseconds{2250}) == 10);
-  assert(PixelMarquee(300, 240, milliseconds{2000 + 8299}) == 331);
-  assert(PixelMarquee(300, 240, milliseconds{2000 + 8300}) == 0);
-  assert(PixelMarquee(300, 240, milliseconds{2000 + 8300 + 2250}) == 10);
+  assert(PixelMarquee(300, 240, milliseconds{2250}) == 8);
+  assert(PixelMarquee(300, 240, milliseconds{2000 + 10374}) == 331);
+  assert(PixelMarquee(300, 240, milliseconds{2000 + 10375}) == 0);
+  assert(PixelMarquee(300, 240, milliseconds{2000 + 10375 + 2250}) == 8);
   // Time before the start counts as the start.
   assert(PixelMarquee(300, 240, milliseconds{-500}) == 0);
 }
@@ -240,6 +240,7 @@ void TestDraw(const CjkFont& font) {
   Frame expected;
   lcdn::cfa635::DrawText(expected, 0, 0, "Nothing playing");
   assert(panel.Draw(std::nullopt, kStart, font, Region::kHongKong) == expected);
+  assert(!panel.scrolling());
 
   // The title at 32 px, artist and album at 16 px, and the status row in the
   // display's font, 2 px lower than in text mode.
@@ -257,6 +258,7 @@ void TestDraw(const CjkFont& font) {
                            "\x10 Spotify  1:23/3:45");
   Frame drawn = panel.Draw(song, kStart, font, Region::kTaiwan);
   assert(drawn == expected);
+  assert(!panel.scrolling());
   assert(MediaPanel::kStatusTop == 50);
   // Clear of the line above.
   assert(BandIsBlank(drawn, 48, 50));
@@ -300,11 +302,14 @@ void TestDrawScrolls(const CjkFont& font) {
   };
   assert(panel.Draw(song, kStart, font, Region::kJapan) == expect(0, 83));
   assert(panel.Draw(song, kStart + milliseconds{2500}, font, Region::kJapan) ==
-         expect(20, 85));
+         expect(16, 85));
+  assert(panel.scrolling());
   // Round to where the copy after the gap is where it started.
-  const auto lap = milliseconds{2000 + ((width + 32) * 1000 / 40) - 25};
+  const auto lap = milliseconds{2000 + ((width + 32) * 1000 / 32) - 32};
+  const int offset = PixelMarquee(width, kFrameWidth, lap);
+  assert(offset > width);
   assert(panel.Draw(song, kStart + lap, font, Region::kJapan) ==
-         expect(width + 31, 83 + static_cast<int>(lap.count() / 1000)));
+         expect(offset, 83 + static_cast<int>(lap.count() / 1000)));
   // A new track starts again.
   song.title = "Single Ladies";
   song.position = milliseconds{83'000};

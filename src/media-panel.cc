@@ -63,17 +63,19 @@ std::string StatusRow(const NowPlaying& playing,
 }
 
 // Draws `text` at y across the frame, scrolling if it's too wide
-// (PixelMarquee()).
-void DrawMarquee(cfa635::Frame& frame, int y, std::string_view text,
+// (PixelMarquee()); true if it is.
+bool DrawMarquee(cfa635::Frame& frame, int y, std::string_view text,
                  const cfa635::CjkFont& font, cfa635::Region region, int size,
                  std::chrono::steady_clock::duration elapsed) {
   const int width = cfa635::LineWidth(text, font, region, size);
   const int x = -PixelMarquee(width, cfa635::kFrameWidth, elapsed);
   cfa635::DrawLine(frame, x, y, text, font, region, size);
-  if (width > cfa635::kFrameWidth) {
-    cfa635::DrawLine(frame, x + width + kPixelMarqueeGap, y, text, font, region,
-                     size);
+  if (width <= cfa635::kFrameWidth) {
+    return false;
   }
+  cfa635::DrawLine(frame, x + width + kPixelMarqueeGap, y, text, font, region,
+                   size);
+  return true;
 }
 
 }  // namespace
@@ -157,6 +159,7 @@ cfa635::Frame MediaPanel::Draw(const std::optional<NowPlaying>& playing,
                                cfa635::Region region) {
   const Clock::duration showing = Showing(playing, now);
   cfa635::Frame frame;
+  scrolling_ = false;
   if (!playing) {
     cfa635::DrawText(frame, 0, 0, cfa635::ToCgrom("Nothing playing"));
     return frame;
@@ -166,10 +169,11 @@ cfa635::Frame MediaPanel::Draw(const std::optional<NowPlaying>& playing,
     line += " \u00B7 ";  // ·
   }
   line += playing->album;
-  DrawMarquee(frame, 0, playing->title, font, region, cfa635::kLargeText,
-              showing);
-  DrawMarquee(frame, cfa635::kLargeText, line, font, region, cfa635::kSmallText,
-              showing);
+  const bool title_scrolls = DrawMarquee(frame, 0, playing->title, font, region,
+                                         cfa635::kLargeText, showing);
+  const bool line_scrolls = DrawMarquee(frame, cfa635::kLargeText, line, font,
+                                        region, cfa635::kSmallText, showing);
+  scrolling_ = title_scrolls || line_scrolls;
   cfa635::DrawTextAt(frame, 0, kStatusTop, StatusRow(*playing, now));
   return frame;
 }

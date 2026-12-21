@@ -62,6 +62,11 @@ struct DisplayWorkerOptions {
   // How often the worker looks at the wanted state; also how long a change
   // can wait before it's sent.
   std::chrono::milliseconds poll_interval{50};
+  // The same while frames keep changing (one was sent within
+  // busy_time), so each is sent as soon as it's set: scrolling text moves
+  // smoothly.
+  std::chrono::milliseconds busy_poll_interval{2};
+  std::chrono::milliseconds busy_time{250};
   // With nothing else to send, a ping this often notices an unplugged display.
   std::chrono::milliseconds keepalive_interval{1000};
   cfa635::SessionOptions session;
@@ -128,6 +133,8 @@ class DisplayWorker {
   bool graphics_ = false;
   cfa635::Screen wanted_screen_;
   std::optional<cfa635::Frame> wanted_frame_;
+  // Counts SetFrame() calls, so the worker copies a frame only when it's new.
+  uint64_t wanted_frame_version_ = 0;
   std::array<LedColor, cfa635::kLedCount> wanted_leds_{};
   std::vector<DisplayEvent> events_;
 

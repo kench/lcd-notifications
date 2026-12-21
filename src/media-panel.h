@@ -27,8 +27,9 @@ std::string Marquee(std::string_view text, size_t width,
 // how far left of its place to draw it. Text that fits stays put; longer
 // text waits kMarqueeHold, then moves kMarqueeSpeed px a second until it's
 // back where it started (drawn again kPixelMarqueeGap px after its end), and
-// again. As fast as Marquee() on text mode's 12 px cells.
-inline constexpr int kMarqueeSpeed = 40;
+// again. At kScrollFrame a frame, that's 1 px each.
+inline constexpr int kMarqueeSpeed = 32;
+inline constexpr std::chrono::milliseconds kScrollFrame{1000 / kMarqueeSpeed};
 inline constexpr int kPixelMarqueeGap = 32;
 int PixelMarquee(int width, int window,
                  std::chrono::steady_clock::duration elapsed);
@@ -65,6 +66,9 @@ class MediaPanel {
   cfa635::Frame Draw(const std::optional<media::NowPlaying>& playing,
                      Clock::time_point now, const cfa635::CjkFont& font,
                      cfa635::Region region);
+  // Whether the last Draw() had text too long for its line: then it should
+  // be drawn again every kScrollFrame.
+  bool scrolling() const { return scrolling_; }
 
   // A key event; returns the command for the player, if the key is one and
   // the player offers it.
@@ -81,6 +85,7 @@ class MediaPanel {
   // The track last rendered or drawn, and when it started showing.
   std::array<std::string, 3> track_;
   Clock::time_point track_since_;
+  bool scrolling_ = false;
 };
 
 }  // namespace lcdn
