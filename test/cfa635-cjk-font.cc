@@ -129,6 +129,12 @@ void TestSplitLine(const CjkFont& font) {
       "\u4E2D\u4E2D\u4E2D\u4E2D\u4E2D\u4E2D\u4E2D\u4E2D\u4E2D\u4E2D";
   assert(SplitLine(ten, font, Region::kJapan, kLargeText, 240) ==
          (Pieces{ten.substr(0, size_t{7} * 3), ten.substr(size_t{7} * 3)}));
+  // The ideographic space is a space too: a break, dropped there.
+  const std::string four = "\u4E2D\u4E2D\u4E2D\u4E2D";  // 128 px at 32
+  assert(SplitLine(four + "\u3000" + four, font, Region::kTaiwan, kLargeText,
+                   240) == (Pieces{four, four}));
+  assert(SplitLine(four + "\u3000\u3000 " + four, font, Region::kTaiwan,
+                   kLargeText, 240) == (Pieces{four, four}));
   // A word too long for a piece is broken too.
   const std::string word(30, 'x');
   assert(SplitLine("a " + word, font, Region::kJapan, kSmallText, 240) ==
@@ -141,6 +147,21 @@ void TestSplitLine(const CjkFont& font) {
     assert(lcdn::cfa635::LineWidth(piece, font, Region::kJapan, kLargeText) <=
            240);
   }
+}
+
+void TestIdeographicSpace(const CjkFont& font) {
+  // In every region, full width and blank (not '?').
+  for (const Region region :
+       {Region::kHongKong, Region::kTaiwan, Region::kChina, Region::kJapan}) {
+    for (const int size : {kSmallText, kLargeText}) {
+      const std::optional<Glyph> space = font.Find(region, U'\u3000', size);
+      assert(space && space->width == size);
+      assert(
+          std::ranges::all_of(space->bits, [](uint8_t b) { return b == 0; }));
+    }
+  }
+  assert(lcdn::cfa635::LineWidth("\u4E2D\u3000\u4E2D", font, Region::kJapan,
+                                 kSmallText) == 48);
 }
 
 void TestHasKana() {
@@ -234,6 +255,7 @@ int main() {
   TestDrawLine(*font);
   TestSplitLine(*font);
   TestHasKana();
+  TestIdeographicSpace(*font);
   TestFallsBackToOtherRegions(*font);
   TestLoadRefusesDamage(file);
   return 0;
