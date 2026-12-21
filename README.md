@@ -38,8 +38,8 @@ its driver itself.
    choose **More info**, then **Run anyway**.
 2. It runs in the notification area (by the clock; it may be under the
    **^** arrow). Right-click the icon for the menu (what's playing, OBS's
-   state, **Start at sign-in**,
-   **OBS connection...** and **Quit**.
+   state, **Start at sign-in**, **OBS connection...**, the **Character
+   test** and **Graphics test**, and **Quit**).
 3. To uninstall: **Settings → Apps → Installed apps → LCD Notifications**.
    Your settings stay, in `HKEY_CURRENT_USER\Software\LcdNotifications`
    and, for the OBS password, Credential Manager (`LcdNotifications:OBS`).
@@ -105,6 +105,33 @@ $@[\]^_{|}~ ok
 ```
 
 If a character looks wrong, please open an issue with a photo.
+
+### Graphics test (CFA835)
+
+A first step towards Chinese and Japanese titles, which the display's
+character set doesn't have: the app would draw them as pixels, a 32 px title
+over a 16 px line, with the display's own font for the status row. Choose
+**Graphics test** in the tray menu to see it on your display. For 30 seconds
+it shows:
+
+```
+說好的幸福呢          (32 px, Noto Sans Mono CJK TC Bold)
+周杰倫 · 魔杰座        (16 px, Noto Sans CJK TC Medium)
+▶ Spotify  1:23/3:45  (the display's own font)
+```
+
+and after 5 seconds also writes `TEXT` over the start of the title and
+`ROW 2` at the end of the third text row. The pictures should line up with
+the text rows (the status row right under the 16 px line, as in the box
+above), light on the blue display like the text. Text written over pictures
+erases them: on the CFA835 any text write redraws the whole text grid, blank
+cells included, so `TEXT` and `ROW 2` appear on an empty screen with the
+status row. If any line or dot of the pictures is left after that, or after
+the test ends, please send a photo or open an issue. A CFA635 has no
+graphics: there the test says so.
+
+The two Noto rows are bitmaps rendered from the fonts by
+`tools/render-graphics-test.py`; the app doesn't ship the fonts.
 
 ## OBS Studio
 

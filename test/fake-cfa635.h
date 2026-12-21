@@ -3,9 +3,12 @@
 
 // A pretend CFA635 for tests: it answers commands as the datasheet says,
 // keeps the screen and the LEDs, and can be unplugged, made silent, or told
-// to refuse a command. Thread-safe, so a DisplayWorker's thread can talk to
-// it while the test looks.
+// to refuse a command. With a CFA835 version (set_version) it also takes
+// images (command 40 subcommand 2), and keeps them in images(); a CFA635
+// refuses command 40 and reads anything streamed after it as packets.
+// Thread-safe, so a DisplayWorker's thread can talk to it while the test looks.
 
+#include <algorithm>
 #include <array>
 #include <cassert>
 #include <chrono>
@@ -23,6 +26,7 @@
 #include <utility>
 #include <vector>
 
+#include "cfa635/graphics.h"
 #include "cfa635/packet.h"
 #include "cfa635/transport.h"
 
@@ -88,6 +92,11 @@ class FakeCfa635 {
     const auto it = counts_.find(code);
     return it == counts_.end() ? 0 : it->second;
   }
+  // The images drawn since the last Clear Screen, in order.
+  std::vector<cfa635::Image> images() const {
+    const std::scoped_lock lock(mutex_);
+    return images_;
+  }
   std::pair<uint8_t, uint8_t> key_masks() const {
     const std::scoped_lock lock(mutex_);
     return key_masks_;
@@ -115,6 +124,9 @@ class FakeCfa635 {
   std::string version_ = "CFA635:h1.5,u2.6";
   bool unplugged_ = false;
   bool silent_ = false;
+  // The image being streamed: pixels still to come go into it.
+  std::optional<cfa635::Image> streaming_;
+  std::vector<cfa635::Image> images_;
 };
 
 class FakeCfa635::Connection : public cfa635::Transport {
@@ -143,9 +155,30 @@ inline bool FakeCfa635::Write(std::span<const uint8_t> bytes) {
     if (unplugged_) {
       return false;
     }
-    input_.Feed(bytes);
-    while (std::optional<cfa635::Packet> command = input_.Next()) {
-      Handle(*command);
+    while (!bytes.empty()) {
+      if (streaming_) {
+        cfa635::Image& image = *streaming_;
+        const size_t wanted = static_cast<size_t>(image.width) *
+                              static_cast<size_t>(image.height);
+        const size_t take =
+            std::min(bytes.size(), wanted - image.pixels.size());
+        image.pixels.insert(image.pixels.end(), bytes.begin(),
+                            bytes.begin() + static_cast<std::ptrdiff_t>(take));
+        bytes = bytes.subspan(take);
+        if (image.pixels.size() == wanted) {
+          images_.push_back(std::move(image));
+          streaming_.reset();
+          Answer(cfa635::ResponseType(cfa635::kDisplayGraphics), {2});
+        }
+        continue;
+      }
+      // One byte at a time while a command could start a stream, so the
+      // pixels after it never reach the parser.
+      input_.Feed(bytes.first(1));
+      bytes = bytes.subspan(1);
+      while (std::optional<cfa635::Packet> command = input_.Next()) {
+        Handle(*command);
+      }
     }
   }
   cv_.notify_all();
@@ -195,7 +228,20 @@ inline void FakeCfa635::Handle(const cfa635::Packet& command) {
       break;
     case cfa635::kClearScreen:
       screen_.fill(std::string(cfa635::kColumns, ' '));
+      images_.clear();
       break;
+    case cfa635::kDisplayGraphics:
+      if (!cfa635::HasGraphics(version_)) {
+        Answer(static_cast<uint8_t>(0xC0U | code), {});
+        return;
+      }
+      assert(data.size() == 6 && data[0] == 2 && data[1] == 0);
+      streaming_ = cfa635::Image{.x = data[2],
+                                 .y = data[3],
+                                 .width = data[4],
+                                 .height = data[5],
+                                 .pixels = {}};
+      return;  // Answered once the pixels are in.
     case cfa635::kConfigureKeyReporting:
       assert(data.size() == 2);
       key_masks_ = {data[0], data[1]};

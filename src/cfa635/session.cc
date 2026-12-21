@@ -5,9 +5,11 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <utility>
 #include <vector>
 
+#include "cfa635/graphics.h"
 #include "cfa635/packet.h"
 #include "cfa635/transport.h"
 
@@ -41,6 +43,41 @@ bool Session::ReadSome(std::chrono::milliseconds timeout) {
   return true;
 }
 
+std::optional<CommandResult> Session::Await(uint8_t code) {
+  const Clock::time_point deadline = Clock::now() + options_.timeout;
+  while (true) {
+    while (std::optional<Packet> packet = parser_.Next()) {
+      if (packet->kind() == PacketKind::kReport) {
+        if (on_report_) {
+          on_report_(*packet);
+        }
+        continue;
+      }
+      // A late answer to an earlier command (one that timed out) has
+      // another code: skip it.
+      if (packet->code() != code) {
+        continue;
+      }
+      if (packet->kind() == PacketKind::kResponse) {
+        return CommandResult{.status = CommandStatus::kOk,
+                             .response = std::move(*packet)};
+      }
+      if (packet->kind() == PacketKind::kError) {
+        return CommandResult{.status = CommandStatus::kRejected,
+                             .response = std::move(*packet)};
+      }
+    }
+    const std::chrono::milliseconds left = Remaining(deadline);
+    if (left.count() == 0) {
+      return std::nullopt;
+    }
+    if (!ReadSome(left)) {
+      return CommandResult{.status = CommandStatus::kDisconnected,
+                           .response = {}};
+    }
+  }
+}
+
 CommandResult Session::Send(const Packet& command) {
   const std::optional<std::vector<uint8_t>> bytes = Encode(command);
   if (!bytes) {
@@ -50,36 +87,24 @@ CommandResult Session::Send(const Packet& command) {
     if (!transport_.Write(*bytes)) {
       return {.status = CommandStatus::kDisconnected, .response = {}};
     }
-    const Clock::time_point deadline = Clock::now() + options_.timeout;
-    while (true) {
-      while (std::optional<Packet> packet = parser_.Next()) {
-        if (packet->kind() == PacketKind::kReport) {
-          if (on_report_) {
-            on_report_(*packet);
-          }
-          continue;
-        }
-        // A late answer to an earlier command (one that timed out) has
-        // another code: skip it.
-        if (packet->code() != command.code()) {
-          continue;
-        }
-        if (packet->kind() == PacketKind::kResponse) {
-          return {.status = CommandStatus::kOk, .response = std::move(*packet)};
-        }
-        if (packet->kind() == PacketKind::kError) {
-          return {.status = CommandStatus::kRejected,
-                  .response = std::move(*packet)};
-        }
-      }
-      const std::chrono::milliseconds left = Remaining(deadline);
-      if (left.count() == 0) {
-        break;
-      }
-      if (!ReadSome(left)) {
-        return {.status = CommandStatus::kDisconnected, .response = {}};
-      }
+    if (std::optional<CommandResult> result = Await(command.code())) {
+      return std::move(*result);
     }
+  }
+  return {.status = CommandStatus::kNoResponse, .response = {}};
+}
+
+CommandResult Session::SendWithStream(const Packet& command,
+                                      std::span<const uint8_t> stream) {
+  const std::optional<std::vector<uint8_t>> bytes = Encode(command);
+  if (!bytes || !IsStreamSafe(stream)) {
+    return {.status = CommandStatus::kRejected, .response = {}};
+  }
+  if (!transport_.Write(*bytes) || !transport_.Write(stream)) {
+    return {.status = CommandStatus::kDisconnected, .response = {}};
+  }
+  if (std::optional<CommandResult> result = Await(command.code())) {
+    return std::move(*result);
   }
   return {.status = CommandStatus::kNoResponse, .response = {}};
 }

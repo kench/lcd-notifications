@@ -4,12 +4,14 @@
 #include <atomic>
 #include <cassert>
 #include <chrono>
+#include <cstdint>
 #include <functional>
 #include <string>
 #include <thread>
 #include <utility>
 #include <vector>
 
+#include "cfa635/graphics.h"
 #include "cfa635/packet.h"
 #include "fake-cfa635.h"
 
@@ -70,7 +72,8 @@ void TestConnectsShowsAndReconnects() {
           return OpenedDisplay{};
         }
         return OpenedDisplay{.transport = display.Connect(),
-                             .description = "COM9, CFA635:h1.5,u2.6"};
+                             .description = "COM9, CFA635:h1.5,u2.6",
+                             .graphics = false};
       },
       [&] { ++wakes; }, kFast);
   worker.SetRow(0, "LCD Notifications");
@@ -152,7 +155,8 @@ void TestDisplayThatStopsAnswering() {
   DisplayWorker worker(
       [&] {
         return OpenedDisplay{.transport = display.Connect(),
-                             .description = "COM3"};
+                             .description = "COM3",
+                             .graphics = false};
       },
       nullptr, kFast);
   worker.Start();
@@ -174,7 +178,8 @@ void TestRefusedWritesAreNotRepeated() {
   DisplayWorker worker(
       [&] {
         return OpenedDisplay{.transport = display.Connect(),
-                             .description = "COM4"};
+                             .description = "COM4",
+                             .graphics = false};
       },
       nullptr, kFast);
   worker.SetRow(1, "refused");
@@ -193,7 +198,8 @@ void TestUnpluggedWhileSendingText() {
   DisplayWorker worker(
       [&] {
         return OpenedDisplay{.transport = display.Connect(),
-                             .description = "COM5"};
+                             .description = "COM5",
+                             .graphics = false};
       },
       nullptr, kFast);
   worker.Start();
@@ -214,6 +220,80 @@ void TestNoDisplayAndNoOpener() {
   assert(worker.TakeEvents().empty());
 }
 
+// A small image of ink at (x, y).
+lcdn::cfa635::Image Block(int x, int y) {
+  return {.x = x,
+          .y = y,
+          .width = 4,
+          .height = 2,
+          .pixels = std::vector<uint8_t>(8, lcdn::cfa635::kInk)};
+}
+
+void TestImagesOnACfa835() {
+  FakeCfa635 display;
+  display.set_version("CFA835:h2.0,f1.7");
+  DisplayWorker worker(
+      [&] {
+        return OpenedDisplay{.transport = display.Connect(),
+                             .description = "COM3, CFA835:h2.0,f1.7",
+                             .graphics = true};
+      },
+      nullptr, kFast);
+  worker.SetRow(3, "status");
+  // The second isn't valid (a shade that isn't kPaper or kInk): left out.
+  lcdn::cfa635::Image grey = Block(10, 10);
+  grey.pixels[0] = 0x80;
+  worker.SetImages({Block(0, 0), grey});
+  worker.Start();
+  assert(WaitFor([&] { return display.images().size() == 1; }));
+  assert(worker.graphics());
+  assert(display.images()[0] == Block(0, 0));
+  assert(display.row(3) == "status              ");
+
+  // Text set later is written after the image, which isn't sent again.
+  worker.SetRow(0, "over");
+  assert(WaitFor([&] { return display.row(0) == "over                "; }));
+  assert(display.count(lcdn::cfa635::kDisplayGraphics) == 1);
+
+  // Changing the images clears the screen and writes the text again first.
+  const int clears = display.count(lcdn::cfa635::kClearScreen);
+  worker.SetImages({Block(8, 4)});
+  assert(WaitFor([&] {
+    const auto images = display.images();
+    return images.size() == 1 && images[0] == Block(8, 4);
+  }));
+  assert(display.count(lcdn::cfa635::kClearScreen) == clears + 1);
+  assert(display.row(0) == "over                ");
+  assert(display.row(3) == "status              ");
+
+  // No images: cleared, and the text back.
+  worker.SetImages({});
+  assert(WaitFor(
+      [&] { return display.count(lcdn::cfa635::kClearScreen) == clears + 2; }));
+  assert(WaitFor([&] { return display.row(3) == "status              "; }));
+  assert(display.images().empty());
+  worker.Stop();
+}
+
+void TestNoImagesForACfa635() {
+  FakeCfa635 display;
+  DisplayWorker worker(
+      [&] {
+        return OpenedDisplay{.transport = display.Connect(),
+                             .description = "COM9, CFA635:h1.5,u2.6",
+                             .graphics = false};
+      },
+      nullptr, kFast);
+  worker.SetImages({Block(0, 0)});
+  worker.SetRow(0, "text only");
+  worker.Start();
+  assert(WaitFor([&] { return display.row(0) == "text only           "; }));
+  std::this_thread::sleep_for(milliseconds(50));
+  assert(!worker.graphics());
+  assert(display.count(lcdn::cfa635::kDisplayGraphics) == 0);
+  worker.Stop();
+}
+
 }  // namespace
 
 int main() {
@@ -222,5 +302,7 @@ int main() {
   TestRefusedWritesAreNotRepeated();
   TestUnpluggedWhileSendingText();
   TestNoDisplayAndNoOpener();
+  TestImagesOnACfa835();
+  TestNoImagesForACfa635();
   return 0;
 }

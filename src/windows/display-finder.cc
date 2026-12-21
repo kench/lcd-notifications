@@ -16,6 +16,7 @@
 #include <utility>
 #include <vector>
 
+#include "cfa635/graphics.h"
 #include "cfa635/identify.h"
 #include "cfa635/session.h"
 #include "display-worker.h"
@@ -118,7 +119,8 @@ OpenedDisplay OpenDisplay() {
     }
     if (version) {
       return {.transport = std::move(serial),
-              .description = Narrow(port) + ", " + *version};
+              .description = Narrow(port) + ", " + *version,
+              .graphics = cfa635::HasGraphics(*version)};
     }
   }
   return {};

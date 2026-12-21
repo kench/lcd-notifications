@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "cfa635/charset.h"
+#include "cfa635/graphics.h"
 #include "cfa635/packet.h"
 #include "cfa635/screen.h"
 #include "cfa635/session.h"
@@ -89,6 +90,14 @@ void DisplayWorker::SetLed(int led, LedColor color) {
   wanted_leds_[static_cast<size_t>(led)] = color;
 }
 
+void DisplayWorker::SetImages(std::vector<cfa635::Image> images) {
+  std::erase_if(images, [](const cfa635::Image& image) {
+    return !cfa635::IsValid(image);
+  });
+  const std::scoped_lock lock(mutex_);
+  wanted_images_ = std::move(images);
+}
+
 std::vector<DisplayEvent> DisplayWorker::TakeEvents() {
   const std::scoped_lock lock(mutex_);
   return std::exchange(events_, {});
@@ -97,6 +106,11 @@ std::vector<DisplayEvent> DisplayWorker::TakeEvents() {
 bool DisplayWorker::connected() const {
   const std::scoped_lock lock(mutex_);
   return connected_;
+}
+
+bool DisplayWorker::graphics() const {
+  const std::scoped_lock lock(mutex_);
+  return connected_ && graphics_;
 }
 
 void DisplayWorker::Push(DisplayEvent event) {
@@ -123,7 +137,7 @@ void DisplayWorker::Run() {
   while (!stopping()) {
     OpenedDisplay display = opener_ ? opener_() : OpenedDisplay{};
     if (display.transport) {
-      Serve(*display.transport, display.description);
+      Serve(*display.transport, display.description, display.graphics);
     }
     // Closed before waiting, so the port is free while the worker sleeps.
     display.transport.reset();
@@ -134,7 +148,7 @@ void DisplayWorker::Run() {
 }
 
 void DisplayWorker::Serve(cfa635::Transport& transport,
-                          const std::string& description) {
+                          const std::string& description, bool graphics) {
   cfa635::Session session(
       transport,
       [this](const cfa635::Packet& packet) {
@@ -155,10 +169,12 @@ void DisplayWorker::Serve(cfa635::Transport& transport,
   cfa635::Screen shown = cfa635::BlankScreen();
   // Unknown until set: whatever the boot state left lit.
   std::array<std::optional<LedColor>, cfa635::kLedCount> shown_leds{};
+  std::vector<cfa635::Image> shown_images;
 
   {
     const std::scoped_lock lock(mutex_);
     connected_ = true;
+    graphics_ = graphics;
   }
   Push({.type = DisplayEvent::Type::kConnected,
         .detail = description,
@@ -169,6 +185,7 @@ void DisplayWorker::Serve(cfa635::Transport& transport,
   while (alive) {
     cfa635::Screen screen;
     std::array<LedColor, cfa635::kLedCount> leds;
+    std::vector<cfa635::Image> images;
     bool last_pass = false;
     {
       const std::scoped_lock lock(mutex_);
@@ -176,6 +193,20 @@ void DisplayWorker::Serve(cfa635::Transport& transport,
       last_pass = stopping_;
       screen = wanted_screen_;
       leds = wanted_leds_;
+      if (graphics) {
+        images = wanted_images_;
+      }
+    }
+
+    // Images that change or go away take the screen back to text only:
+    // cleared, then every row written again below.
+    if (images != shown_images && !shown_images.empty()) {
+      if (!Answered(session.Send(cfa635::ClearScreen()))) {
+        break;
+      }
+      shown = cfa635::BlankScreen();
+      shown_images.clear();
+      last_answer = Clock::now();
     }
 
     for (const cfa635::TextRun& run : cfa635::Diff(shown, screen)) {
@@ -189,6 +220,21 @@ void DisplayWorker::Serve(cfa635::Transport& transport,
       // Recorded even if the display refused it, so it isn't sent forever.
       shown[static_cast<size_t>(run.row)].replace(
           static_cast<size_t>(run.column), run.text.size(), run.text);
+      last_answer = Clock::now();
+    }
+
+    if (alive && images != shown_images) {
+      for (const cfa635::Image& image : images) {
+        // SetImages() kept only valid images, so the packet is always made.
+        const std::optional<cfa635::Packet> packet = cfa635::SendImage(image);
+        if (!packet ||
+            !Answered(session.SendWithStream(*packet, image.pixels))) {
+          alive = false;
+          break;
+        }
+      }
+      // Recorded even if the display refused one, so it isn't sent forever.
+      shown_images = images;
       last_answer = Clock::now();
     }
 

@@ -40,6 +40,8 @@ inline constexpr uint8_t kSetBacklight = 0x0E;
 inline constexpr uint8_t kConfigureKeyReporting = 0x17;
 inline constexpr uint8_t kSendDataToLcd = 0x1F;
 inline constexpr uint8_t kSetGpio = 0x22;
+// CFA835 only (cfa635/graphics.h).
+inline constexpr uint8_t kDisplayGraphics = 0x28;
 
 // The full type byte of a key activity report.
 inline constexpr uint8_t kKeyActivityReport = 0x80;
