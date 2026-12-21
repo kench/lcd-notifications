@@ -19,6 +19,8 @@ Notes for coding agents. What the app is and its roadmap are in
 | `src/obs/client.*` | `obs::Client`: ixwebsocket connection to OBS, identify, stream/record state, requests; reconnects except after a refused password (4009) or 4010/4011. |
 | `src/cfa635/ascii.*` | `DecodeUtf8()`, and `FoldToAscii()`: UTF-8 to printable ASCII (accents dropped, `?` for the rest). |
 | `src/cfa635/charset.*` | `ToCgrom()`: UTF-8 to the display's character set (its CGROM; `FoldToAscii()` for what it lacks), and `CharsetTestRows()` (tray menu: Character test). `FitRow()` uses it. |
+| `src/cfa635/graphics.*` | CFA835 images (command 40 subcommand 2): `Image` (one byte per pixel, only `kPaper` 0x00 and `kInk` 0xFF), `ImageFromBits()`, `SendImage()`, `HasGraphics()` and `IsStreamSafe()`. `Session::SendWithStream()` sends the pixels raw after the command, once. |
+| `src/graphics-test.*`, `graphics-test-bits.inc` | Tray menu: Graphics test, the mixed layout (32 px title, 16 px line, status row) to check on a real CFA835. The bits come from `tools/render-graphics-test.py` (Noto Sans CJK, OFL 1.1); regenerate, don't edit. |
 | `src/media/now-playing.*` | `NowPlaying` (what Windows says is playing), `PlayerName()`, `PositionAt()`, `FormatTime()`, `MediaSummary()` (tooltip). |
 | `src/media-panel.*` | `Marquee()` (scrolling rows) and `MediaPanel`: the Now Playing page's rows, and its keys (Enter play/pause, Up previous, Down next). |
 | `src/pager.*` | `Pager`: Now Playing or OBS; Left/Right switch, OBS comes up while streaming or recording. |
@@ -61,6 +63,7 @@ The owner's display. Same packets, CRC, error type (`0xC0 | code`), text (31: co
 - It answers within **500 ms**, not 250: `SessionOptions` waits 500.
 - Packets can carry up to 124 data bytes (ping, flash, graphics). `PacketParser` still drops anything over 22, which is fine while the app sends nothing that gets a longer answer.
 - Command 4 (store boot state) writes flash here too: only when the user asks. Command 5 restarts or powers off the module (or, with an ATX cable, the PC): never send it unasked.
+- Graphics: 244x68, 16 shades. Command 40 subcommand 2 (x, y, width, height) is followed by the pixels raw, not in packets and without a CRC, within 500 ms; the answer comes once they're all in. Text mode's cells are 12x16 pixels. **Stream only 0x00 and 0xFF**: no run of those bytes parses as a packet (a length of 0xFF is too long; a length of 0 needs CRC bytes 47 0F or 87 F0), so pixels misread as packets can't become command 4 or 5. Grey and RLE would lose that; `IsStreamSafe()` guards it. Never send command 40 to a CFA635 (`OpenedDisplay::graphics`). Not yet known (the Graphics test asks): where text rows sit in the 68 pixel rows, and whether command 31 text replaces pixels under it.
 
 ## obs-websocket 5 facts (docs/generated/protocol.md in obsproject/obs-websocket)
 

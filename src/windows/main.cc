@@ -24,9 +24,12 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "cfa635/charset.h"
+#include "cfa635/graphics.h"
 #include "display-worker.h"
+#include "graphics-test.h"
 #include "media-panel.h"
 #include "media/now-playing.h"
 #include "obs-panel.h"
@@ -70,6 +73,7 @@ enum MenuCommand : UINT {
   kMenuObsSettings,
   kMenuStartAtSignIn,
   kMenuCharsetTest,
+  kMenuGraphicsTest,
   kMenuQuit,
 };
 
@@ -92,6 +96,8 @@ struct TrayApp {
   lcdn::Pager pager;
   // The character test (tray menu) shows until then.
   std::chrono::steady_clock::time_point charset_test_until;
+  // When the graphics test (tray menu) started, while it runs.
+  std::optional<std::chrono::steady_clock::time_point> graphics_test_start;
 };
 
 // How long the character test stays on the display.
@@ -207,7 +213,23 @@ void Render(TrayApp& app) {
       obs_frame = RenderObs(status, app.obs_panel.prompt());
     }
   }
-  if (now < app.charset_test_until) {
+  if (app.graphics_test_start &&
+      now - *app.graphics_test_start >= lcdn::kGraphicsTestTime) {
+    app.graphics_test_start.reset();
+  }
+  if (app.graphics_test_start) {
+    const bool graphics = app.display->graphics();
+    const auto rows =
+        graphics ? lcdn::GraphicsTestRows(
+                       std::chrono::duration_cast<std::chrono::milliseconds>(
+                           now - *app.graphics_test_start))
+                 : lcdn::GraphicsTestUnsupportedRows();
+    for (int row = 0; row < lcdn::cfa635::kRows; ++row) {
+      app.display->SetRow(row, rows[static_cast<size_t>(row)]);
+    }
+    app.display->SetImages(graphics ? lcdn::GraphicsTestImages()
+                                    : std::vector<lcdn::cfa635::Image>{});
+  } else if (now < app.charset_test_until) {
     const auto rows = lcdn::cfa635::CharsetTestRows();
     for (int row = 0; row < lcdn::cfa635::kRows; ++row) {
       app.display->SetRow(row, rows[static_cast<size_t>(row)]);
@@ -222,6 +244,9 @@ void Render(TrayApp& app) {
     for (int row = 0; row < lcdn::cfa635::kRows; ++row) {
       app.display->SetDisplayRow(row, rows[static_cast<size_t>(row)]);
     }
+  }
+  if (!app.graphics_test_start) {
+    app.display->SetImages({});
   }
   for (int led = 1; led < lcdn::cfa635::kLedCount; ++led) {
     app.display->SetLed(led, obs_frame
@@ -281,6 +306,7 @@ void ShowStopped(lcdn::DisplayWorker& display) {
   display.SetRow(1, "");
   display.SetRow(2, "");
   display.SetRow(3, "Not running");
+  display.SetImages({});
   for (int led = 0; led < lcdn::cfa635::kLedCount; ++led) {
     display.SetLed(led, {.red = 0, .green = 0});
   }
@@ -312,6 +338,7 @@ void ShowMenu(const TrayApp& app, int x, int y) {
       MF_STRING | (lcdn::windows::StartsAtSignIn() ? MF_CHECKED : MF_UNCHECKED),
       kMenuStartAtSignIn, L"Start at sign-in");
   AppendMenuW(menu, MF_STRING, kMenuCharsetTest, L"Character test");
+  AppendMenuW(menu, MF_STRING, kMenuGraphicsTest, L"Graphics test");
   AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
   AppendMenuW(menu, MF_STRING, kMenuQuit, L"Quit");
   // Without this the menu doesn't close when the user clicks elsewhere.
@@ -370,8 +397,13 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wparam,
       if (LOWORD(wparam) == kMenuQuit) {
         DestroyWindow(window);
       } else if (LOWORD(wparam) == kMenuCharsetTest) {
+        app->graphics_test_start.reset();
         app->charset_test_until =
             std::chrono::steady_clock::now() + kCharsetTestTime;
+        Render(*app);
+      } else if (LOWORD(wparam) == kMenuGraphicsTest) {
+        app->charset_test_until = {};
+        app->graphics_test_start = std::chrono::steady_clock::now();
         Render(*app);
       } else if (LOWORD(wparam) == kMenuStartAtSignIn) {
         if (!lcdn::windows::SetStartAtSignIn(
