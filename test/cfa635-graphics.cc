@@ -9,6 +9,7 @@
 #include <optional>
 #include <vector>
 
+#include "cfa635/frame.h"
 #include "cfa635/graphics.h"
 #include "cfa635/packet.h"
 #include "cfa635/session.h"
@@ -169,23 +170,18 @@ void TestSendWithStreamIsNotRetried() {
 }
 
 void TestGraphicsTestScreen() {
-  const std::vector<Image> images = lcdn::GraphicsTestImages();
-  assert(images.size() == 2);
-  // On the text grid: rows 0-1, then row 2.
-  assert(images[0].x == 2 && images[0].y == 2 && images[0].height == 32);
-  assert(images[1].x == 2 && images[1].y == 34 && images[1].height == 16);
-  for (const Image& image : images) {
-    assert(lcdn::cfa635::IsValid(image));
-    assert(image.width == 240);
-    // Something is drawn.
-    assert(std::ranges::count(image.pixels, kInk) > 100);
-  }
-  const auto before = lcdn::GraphicsTestRows(std::chrono::milliseconds(0));
-  assert(before[0].empty() && before[2].empty());
-  assert(before[3] == "\u25B6 Spotify  1:23/3:45");
-  const auto after = lcdn::GraphicsTestRows(lcdn::kGraphicsTestOverwriteAt);
-  assert(after[0] == "TEXT");
-  assert(after[2] == "               ROW 2");
+  const lcdn::cfa635::Frame frame = lcdn::GraphicsTestFrame();
+  // Something is drawn in each part: the title, the line under it, the
+  // status row.
+  const auto ink_in = [&](int top, int height) {
+    const auto start =
+        frame.pixels.begin() + (static_cast<std::ptrdiff_t>(top) * 240);
+    return std::count(
+        start, start + (static_cast<std::ptrdiff_t>(height) * 240), kInk);
+  };
+  assert(ink_in(0, 32) > 500);
+  assert(ink_in(32, 16) > 100);
+  assert(ink_in(48, 16) > 100);
   assert(lcdn::GraphicsTestUnsupportedRows()[1] == "needs a CFA835:");
 }
 

@@ -59,6 +59,7 @@ add_library(lcdn_core STATIC
   src/cfa635/ascii.cc
   src/cfa635/charset.cc
   src/cfa635/crc.cc
+  src/cfa635/frame.cc
   src/cfa635/graphics.cc
   src/cfa635/identify.cc
   src/cfa635/packet.cc
@@ -122,7 +123,7 @@ if(BUILD_TESTING)
   foreach(test_name IN ITEMS options cfa635-crc cfa635-packet cfa635-session
       cfa635-identify cfa635-screen display-worker obs-crypto obs-protocol
       obs-client obs-panel cfa635-ascii cfa635-charset media pager
-      cfa635-graphics)
+      cfa635-graphics cfa635-frame)
     string(REPLACE "-" "_" target_name "lcdn_${test_name}_test")
     add_executable(${target_name} test/${test_name}.cc)
     target_link_libraries(${target_name} PRIVATE lcdn_core)

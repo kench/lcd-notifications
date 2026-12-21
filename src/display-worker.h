@@ -8,12 +8,13 @@
 #include <functional>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <thread>
 #include <vector>
 
-#include "cfa635/graphics.h"
+#include "cfa635/frame.h"
 #include "cfa635/packet.h"
 #include "cfa635/screen.h"
 #include "cfa635/session.h"
@@ -47,7 +48,7 @@ struct OpenedDisplay {
   std::unique_ptr<cfa635::Transport> transport;
   // For the log and the tray tooltip, e.g. "COM3, CFA835:h2.0,f1.7".
   std::string description;
-  // Whether it takes images (cfa635::HasGraphics(): the CFA835). Images are
+  // Whether it takes images (cfa635::HasGraphics(): the CFA835). Frames are
   // never sent to a display without.
   bool graphics = false;
 };
@@ -96,15 +97,14 @@ class DisplayWorker {
   // brightness is clamped to 0-100.
   void SetLed(int led, LedColor color);
 
-  // Sets the images drawn over the text (CFA835 only; ignored by a CFA635):
-  // each is drawn once, after the text, and text changed later is written
-  // on top. Clearing or changing them clears the screen and draws the text
-  // again first. Images that aren't cfa635::IsValid() are left out.
-  void SetImages(std::vector<cfa635::Image> images);
+  // Shows `frame` instead of the rows, as pixels (CFA835 only: a CFA635
+  // keeps showing the rows). Only the parts that change are sent. Nullopt
+  // goes back to the rows: the screen is cleared and every row written.
+  void SetFrame(std::optional<cfa635::Frame> frame);
 
   std::vector<DisplayEvent> TakeEvents();
   bool connected() const;
-  // Whether the connected display takes images.
+  // Whether the connected display takes frames.
   bool graphics() const;
 
  private:
@@ -127,7 +127,7 @@ class DisplayWorker {
   bool connected_ = false;
   bool graphics_ = false;
   cfa635::Screen wanted_screen_;
-  std::vector<cfa635::Image> wanted_images_;
+  std::optional<cfa635::Frame> wanted_frame_;
   std::array<LedColor, cfa635::kLedCount> wanted_leds_{};
   std::vector<DisplayEvent> events_;
 

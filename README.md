@@ -108,11 +108,12 @@ If a character looks wrong, please open an issue with a photo.
 
 ### Graphics test (CFA835)
 
-A first step towards Chinese and Japanese titles, which the display's
-character set doesn't have: the app would draw them as pixels, a 32 px title
-over a 16 px line, with the display's own font for the status row. Choose
-**Graphics test** in the tray menu to see it on your display. For 30 seconds
-it shows:
+On a CFA835 the Now Playing page is drawn as pixels, in the display's own
+font, so it looks the same as text; only what changes is sent. This is the
+first step towards Chinese and Japanese titles, which the display's
+character set doesn't have: they'll be drawn the same way, a 32 px title
+over a 16 px line. Choose **Graphics test** in the tray menu to see that
+layout on your display for 30 seconds:
 
 ```
 說好的幸福呢          (32 px, Noto Sans Mono CJK TC Bold)
@@ -120,15 +121,10 @@ it shows:
 ▶ Spotify  1:23/3:45  (the display's own font)
 ```
 
-and after 5 seconds also writes `TEXT` over the start of the title and
-`ROW 2` at the end of the third text row. The pictures should line up with
-the text rows (the status row right under the 16 px line, as in the box
-above), light on the blue display like the text. Text written over pictures
-erases them: on the CFA835 any text write redraws the whole text grid, blank
-cells included, so `TEXT` and `ROW 2` appear on an empty screen with the
-status row. If any line or dot of the pictures is left after that, or after
-the test ends, please send a photo or open an issue. A CFA635 has no
-graphics: there the test says so.
+The pictures should be light on the blue display, like its text, with
+nothing left at the edges afterwards; if not, please send a photo or open an
+issue. A CFA635 has no graphics: there the test says so, and Now Playing
+stays text.
 
 The two Noto rows are bitmaps rendered from the fonts by
 `tools/render-graphics-test.py`; the app doesn't ship the fonts.

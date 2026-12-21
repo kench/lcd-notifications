@@ -6,13 +6,16 @@
 #include <chrono>
 #include <cstdint>
 #include <functional>
+#include <optional>
 #include <string>
 #include <thread>
 #include <utility>
 #include <vector>
 
+#include "cfa635/frame.h"
 #include "cfa635/graphics.h"
 #include "cfa635/packet.h"
+#include "cfa635/screen.h"
 #include "fake-cfa635.h"
 
 namespace {
@@ -220,16 +223,14 @@ void TestNoDisplayAndNoOpener() {
   assert(worker.TakeEvents().empty());
 }
 
-// A small image of ink at (x, y).
-lcdn::cfa635::Image Block(int x, int y) {
-  return {.x = x,
-          .y = y,
-          .width = 4,
-          .height = 2,
-          .pixels = std::vector<uint8_t>(8, lcdn::cfa635::kInk)};
+// A frame with "Halo" on the first row, or another title.
+lcdn::cfa635::Frame Titled(const std::string& title) {
+  lcdn::cfa635::Screen screen = lcdn::cfa635::BlankScreen();
+  screen[0] = lcdn::cfa635::FitDisplayRow(title);
+  return lcdn::cfa635::FrameFromScreen(screen);
 }
 
-void TestImagesOnACfa835() {
+void TestFramesOnACfa835() {
   FakeCfa635 display;
   display.set_version("CFA835:h2.0,f1.7");
   DisplayWorker worker(
@@ -240,42 +241,36 @@ void TestImagesOnACfa835() {
       },
       nullptr, kFast);
   worker.SetRow(3, "status");
-  // The second isn't valid (a shade that isn't kPaper or kInk): left out.
-  lcdn::cfa635::Image grey = Block(10, 10);
-  grey.pixels[0] = 0x80;
-  worker.SetImages({Block(0, 0), grey});
+  worker.SetFrame(Titled("Halo"));
   worker.Start();
+  // The whole frame first, and no text: text would erase it.
   assert(WaitFor([&] { return display.images().size() == 1; }));
   assert(worker.graphics());
-  assert(display.images()[0] == Block(0, 0));
-  assert(display.row(3) == "status              ");
+  assert(display.images()[0] == lcdn::cfa635::WholeFrame(Titled("Halo")));
+  std::this_thread::sleep_for(milliseconds(30));
+  assert(display.count(lcdn::cfa635::kSendDataToLcd) == 0);
 
-  // Text set later is written after the image, which isn't sent again.
-  worker.SetRow(0, "over");
-  assert(WaitFor([&] { return display.row(0) == "over                "; }));
-  assert(display.count(lcdn::cfa635::kDisplayGraphics) == 1);
+  // A change sends only the strip that changed.
+  worker.SetFrame(Titled("Hale"));
+  assert(WaitFor([&] { return display.images().size() == 2; }));
+  const lcdn::cfa635::Image strip = display.images()[1];
+  assert(strip.y == 2 && strip.height == 16 && strip.width <= 12);
 
-  // Changing the images clears the screen and writes the text again first.
+  // Back to text: cleared, then the rows.
   const int clears = display.count(lcdn::cfa635::kClearScreen);
-  worker.SetImages({Block(8, 4)});
-  assert(WaitFor([&] {
-    const auto images = display.images();
-    return images.size() == 1 && images[0] == Block(8, 4);
-  }));
-  assert(display.count(lcdn::cfa635::kClearScreen) == clears + 1);
-  assert(display.row(0) == "over                ");
-  assert(display.row(3) == "status              ");
-
-  // No images: cleared, and the text back.
-  worker.SetImages({});
-  assert(WaitFor(
-      [&] { return display.count(lcdn::cfa635::kClearScreen) == clears + 2; }));
+  worker.SetFrame(std::nullopt);
   assert(WaitFor([&] { return display.row(3) == "status              "; }));
+  assert(display.count(lcdn::cfa635::kClearScreen) == clears + 1);
   assert(display.images().empty());
+
+  // And a frame again: whole, since the clear wiped what was there.
+  worker.SetFrame(Titled("Halo"));
+  assert(WaitFor([&] { return display.images().size() == 1; }));
+  assert(display.images()[0].width == 240);
   worker.Stop();
 }
 
-void TestNoImagesForACfa635() {
+void TestNoFramesForACfa635() {
   FakeCfa635 display;
   DisplayWorker worker(
       [&] {
@@ -284,7 +279,7 @@ void TestNoImagesForACfa635() {
                              .graphics = false};
       },
       nullptr, kFast);
-  worker.SetImages({Block(0, 0)});
+  worker.SetFrame(Titled("Halo"));
   worker.SetRow(0, "text only");
   worker.Start();
   assert(WaitFor([&] { return display.row(0) == "text only           "; }));
@@ -302,7 +297,7 @@ int main() {
   TestRefusedWritesAreNotRepeated();
   TestUnpluggedWhileSendingText();
   TestNoDisplayAndNoOpener();
-  TestImagesOnACfa835();
-  TestNoImagesForACfa635();
+  TestFramesOnACfa835();
+  TestNoFramesForACfa635();
   return 0;
 }
