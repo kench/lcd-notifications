@@ -46,8 +46,9 @@ class MediaPanel {
   std::array<std::string, cfa635::kRows> Render(
       const std::optional<media::NowPlaying>& playing, Clock::time_point now);
 
-  // The page drawn as pixels for a CFA835, in `region`'s forms of Chinese
-  // and Japanese characters (DisplayWorker::SetFrame()):
+  // The page drawn as pixels for a CFA835 (DisplayWorker::SetFrame()), its
+  // Chinese characters in `chinese`'s forms, or Japan's if the track has
+  // kana (cfa635::HasKana()):
   //
   //   說好的幸福呢            the title, 32 px
   //   周杰倫 · 魔杰座          artist · album, 16 px
@@ -59,7 +60,7 @@ class MediaPanel {
   static constexpr int kStatusTop = (3 * cfa635::kCellHeight) + 2;
   cfa635::Frame Draw(const std::optional<media::NowPlaying>& playing,
                      Clock::time_point now, const cfa635::CjkFont& font,
-                     cfa635::Region region);
+                     cfa635::Region chinese);
 
   // A key event; returns the command for the player, if the key is one and
   // the player offers it.

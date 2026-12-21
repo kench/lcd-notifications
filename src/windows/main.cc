@@ -33,6 +33,7 @@
 #include "cfa635/cjk-font.h"
 #include "cfa635/frame.h"
 #include "cfa635/screen.h"
+#include "chinese-forms.h"
 #include "display-worker.h"
 #include "graphics-test.h"
 #include "media-panel.h"
@@ -42,6 +43,7 @@
 #include "options.h"
 #include "pager.h"
 #include "windows/autostart.h"
+#include "windows/chinese-forms-setting.h"
 #include "windows/display-finder.h"
 #include "windows/media-watcher.h"
 #include "windows/obs-settings.h"
@@ -70,10 +72,6 @@ constexpr UINT kObsTimerMs = 1000;
 // position.
 constexpr UINT_PTR kRenderTimerId = 3;
 constexpr UINT kRenderTimerMs = 250;
-// Whose forms of Chinese and Japanese characters Now Playing draws: Hong
-// Kong's, whose set (Big5-HKSCS) has Taiwan's, Cantonese characters and kana.
-// Until the setting for it.
-constexpr lcdn::cfa635::Region kCjkRegion = lcdn::cfa635::Region::kHongKong;
 
 enum MenuCommand : UINT {
   kMenuVersion = 1,
@@ -84,6 +82,11 @@ enum MenuCommand : UINT {
   kMenuStartAtSignIn,
   kMenuCharsetTest,
   kMenuGraphicsTest,
+  // The "Chinese characters" submenu, in ChineseForms' order.
+  kMenuChineseAutomatic,
+  kMenuChineseHongKong,
+  kMenuChineseTaiwan,
+  kMenuChineseSimplified,
   kMenuQuit,
 };
 
@@ -111,6 +114,9 @@ struct TrayApp {
   // Chinese and Japanese characters (the app's resource); nullopt if it
   // couldn't be loaded.
   std::optional<lcdn::cfa635::CjkFont> cjk_font;
+  // The "Chinese characters" setting, and Windows' region for Automatic.
+  lcdn::ChineseForms chinese_forms = lcdn::ChineseForms::kAutomatic;
+  std::string country;
   // When the graphics test (tray menu) started, while it runs.
   std::optional<std::chrono::steady_clock::time_point> graphics_test_start;
 };
@@ -282,7 +288,9 @@ void Render(TrayApp& app) {
       screen[static_cast<size_t>(row)] = lcdn::cfa635::FitDisplayRow(bytes);
     }
     frame = app.cjk_font
-                ? app.media_panel.Draw(playing, now, *app.cjk_font, kCjkRegion)
+                ? app.media_panel.Draw(
+                      playing, now, *app.cjk_font,
+                      lcdn::ChineseRegion(app.chinese_forms, app.country))
                 : lcdn::cfa635::FrameFromScreen(screen);
   }
   app.display->SetFrame(std::move(frame));
@@ -355,6 +363,41 @@ void RemoveTrayIcon(const TrayApp& app) {
   Shell_NotifyIconW(NIM_DELETE, &data);
 }
 
+// How the "Chinese characters" menu names a region's forms.
+const wchar_t* RegionName(lcdn::cfa635::Region region) {
+  switch (region) {
+    case lcdn::cfa635::Region::kTaiwan:
+      return L"Taiwan";
+    case lcdn::cfa635::Region::kChina:
+      return L"Simplified";
+    case lcdn::cfa635::Region::kJapan:
+      return L"Japanese";
+    case lcdn::cfa635::Region::kHongKong:
+      break;
+  }
+  return L"Hong Kong";
+}
+
+// The "Chinese characters" submenu: one of its items is checked.
+HMENU ChineseMenu(const TrayApp& app) {
+  HMENU menu = CreatePopupMenu();
+  if (menu == nullptr) {
+    return nullptr;
+  }
+  const std::wstring automatic =
+      std::wstring(L"Automatic (") +
+      RegionName(lcdn::RegionForCountry(app.country)) + L")";
+  AppendMenuW(menu, MF_STRING, kMenuChineseAutomatic, automatic.c_str());
+  AppendMenuW(menu, MF_STRING, kMenuChineseHongKong, L"Hong Kong");
+  AppendMenuW(menu, MF_STRING, kMenuChineseTaiwan, L"Taiwan");
+  AppendMenuW(menu, MF_STRING, kMenuChineseSimplified, L"Simplified");
+  CheckMenuRadioItem(
+      menu, kMenuChineseAutomatic, kMenuChineseSimplified,
+      kMenuChineseAutomatic + static_cast<UINT>(app.chinese_forms),
+      MF_BYCOMMAND);
+  return menu;
+}
+
 void ShowMenu(const TrayApp& app, int x, int y) {
   HMENU menu = CreatePopupMenu();
   if (menu == nullptr) {
@@ -375,6 +418,10 @@ void ShowMenu(const TrayApp& app, int x, int y) {
       menu,
       MF_STRING | (lcdn::windows::StartsAtSignIn() ? MF_CHECKED : MF_UNCHECKED),
       kMenuStartAtSignIn, L"Start at sign-in");
+  if (HMENU chinese = ChineseMenu(app)) {
+    AppendMenuW(menu, MF_POPUP, reinterpret_cast<UINT_PTR>(chinese),
+                L"Chinese characters");
+  }
   AppendMenuW(menu, MF_STRING, kMenuCharsetTest, L"Character test");
   AppendMenuW(menu, MF_STRING, kMenuGraphicsTest, L"Graphics test");
   AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
@@ -443,6 +490,15 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wparam,
         app->charset_test_until = {};
         app->graphics_test_start = std::chrono::steady_clock::now();
         Render(*app);
+      } else if (LOWORD(wparam) >= kMenuChineseAutomatic &&
+                 LOWORD(wparam) <= kMenuChineseSimplified) {
+        app->chinese_forms = static_cast<lcdn::ChineseForms>(
+            LOWORD(wparam) - kMenuChineseAutomatic);
+        if (!lcdn::windows::SaveChineseForms(app->chinese_forms)) {
+          MessageBoxW(window, L"The setting couldn't be saved.", kAppName,
+                      MB_OK | MB_ICONWARNING);
+        }
+        Render(*app);
       } else if (LOWORD(wparam) == kMenuStartAtSignIn) {
         if (!lcdn::windows::SetStartAtSignIn(
                 !lcdn::windows::StartsAtSignIn())) {
@@ -453,6 +509,11 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wparam,
                  lcdn::windows::EditObsSettings(app->instance, window)) {
         app->obs->Start(lcdn::windows::LoadObsSettings());
       }
+      return 0;
+    case WM_SETTINGCHANGE:
+      // Perhaps Windows' region, for Automatic.
+      app->country = lcdn::windows::WindowsCountry();
+      Render(*app);
       return 0;
     case kDisplayMessage:
       HandleDisplayEvents(*app);
@@ -528,6 +589,8 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE /*previous*/,
   TrayApp app;
   app.instance = instance;
   app.cjk_font = LoadCjkFont(instance);
+  app.chinese_forms = lcdn::windows::LoadChineseForms();
+  app.country = lcdn::windows::WindowsCountry();
   // The small size is the notification area's.
   app.icon = LoadAppIcon(instance, LIM_SMALL);
   HICON large_icon = LoadAppIcon(instance, LIM_LARGE);

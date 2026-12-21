@@ -143,6 +143,38 @@ void TestSplitLine(const CjkFont& font) {
   }
 }
 
+void TestHasKana() {
+  using lcdn::cfa635::HasKana;
+  assert(HasKana("\u3072\u3068\u308A\u307C\u3063\u3061"));  // ひとりぼっち
+  assert(HasKana("\u7D50\u675F\u30D0\u30F3\u30C9"));        // 結束バンド
+  assert(HasKana("\uFF76\uFF9E"));                          // ｶﾞ, half width
+  assert(!HasKana("\u6771\u4EAC"));        // 東京: could be Chinese
+  assert(!HasKana("\u8AAA\u597D\u7684"));  // 說好的
+  // The long-vowel mark and the middle dot alone don't count.
+  assert(!HasKana("\u30FC\u30FB"));
+  assert(!HasKana("Halo"));
+  assert(!HasKana(""));
+}
+
+void TestFallsBackToOtherRegions(const CjkFont& font) {
+  // 说 (simplified) isn't in Hong Kong's set: it comes from China's, not '?'.
+  const std::string shuo = "\u8BF4";
+  assert(!font.Find(Region::kHongKong, U'\u8BF4', kSmallText));
+  lcdn::cfa635::Frame drawn;
+  lcdn::cfa635::DrawLine(drawn, 0, 0, shuo, font, Region::kHongKong,
+                         kSmallText);
+  lcdn::cfa635::Frame china;
+  lcdn::cfa635::DrawLine(china, 0, 0, shuo, font, Region::kChina, kSmallText);
+  assert(drawn == china);
+  // 嘅 (Cantonese) isn't in Taiwan's: Hong Kong's.
+  lcdn::cfa635::Frame ge;
+  lcdn::cfa635::DrawLine(ge, 0, 0, "\u5605", font, Region::kTaiwan, kSmallText);
+  lcdn::cfa635::Frame hong_kong;
+  lcdn::cfa635::DrawLine(hong_kong, 0, 0, "\u5605", font, Region::kHongKong,
+                         kSmallText);
+  assert(ge == hong_kong);
+}
+
 void TestLoadRefusesDamage(const std::vector<uint8_t>& file) {
   const auto load = [](std::vector<uint8_t> bytes) {
     return CjkFont::Load(bytes).has_value();
@@ -201,6 +233,8 @@ int main() {
   TestFind(*font);
   TestDrawLine(*font);
   TestSplitLine(*font);
+  TestHasKana();
+  TestFallsBackToOtherRegions(*font);
   TestLoadRefusesDamage(file);
   return 0;
 }

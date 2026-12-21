@@ -55,6 +55,10 @@ class CjkFont {
   std::array<std::span<const uint8_t>, kRegions> entries_;
 };
 
+// Whether `text` (UTF-8) has hiragana or katakana: it's Japanese, so its
+// characters should take Japan's forms.
+bool HasKana(std::string_view text);
+
 // The width in pixels of `text` (UTF-8) drawn by DrawLine().
 int LineWidth(std::string_view text, const CjkFont& font, Region region,
               int size);
@@ -67,9 +71,11 @@ std::vector<std::string> SplitLine(std::string_view text, const CjkFont& font,
                                    Region region, int size, int width);
 
 // Draws `text` (UTF-8) with its top left at (x, y) of the frame, `size` px
-// high, one character after another, and returns its width. A character
-// the font lacks (or malformed UTF-8) is drawn as '?'. What falls outside the
-// frame is cut off.
+// high, one character after another, and returns its width, in `region`'s
+// forms. A character outside `region`'s set comes from another region's
+// (Hong Kong's, Taiwan's, mainland China's, Japan's: the first that has it),
+// so simplified characters still show with Taiwan's forms; one none has (or
+// malformed UTF-8) is drawn as '?'. What falls outside the frame is cut off.
 int DrawLine(Frame& frame, int x, int y, std::string_view text,
              const CjkFont& font, Region region, int size);
 
