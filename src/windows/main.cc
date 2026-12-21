@@ -24,10 +24,12 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "cfa635/charset.h"
-#include "cfa635/graphics.h"
+#include "cfa635/frame.h"
+#include "cfa635/screen.h"
 #include "display-worker.h"
 #include "graphics-test.h"
 #include "media-panel.h"
@@ -217,18 +219,17 @@ void Render(TrayApp& app) {
       now - *app.graphics_test_start >= lcdn::kGraphicsTestTime) {
     app.graphics_test_start.reset();
   }
+  // The pages drawn as pixels on a CFA835; the rest are text.
+  std::optional<lcdn::cfa635::Frame> frame;
   if (app.graphics_test_start) {
-    const bool graphics = app.display->graphics();
-    const auto rows =
-        graphics ? lcdn::GraphicsTestRows(
-                       std::chrono::duration_cast<std::chrono::milliseconds>(
-                           now - *app.graphics_test_start))
-                 : lcdn::GraphicsTestUnsupportedRows();
-    for (int row = 0; row < lcdn::cfa635::kRows; ++row) {
-      app.display->SetRow(row, rows[static_cast<size_t>(row)]);
+    if (app.display->graphics()) {
+      frame = lcdn::GraphicsTestFrame();
+    } else {
+      const auto rows = lcdn::GraphicsTestUnsupportedRows();
+      for (int row = 0; row < lcdn::cfa635::kRows; ++row) {
+        app.display->SetRow(row, rows[static_cast<size_t>(row)]);
+      }
     }
-    app.display->SetImages(graphics ? lcdn::GraphicsTestImages()
-                                    : std::vector<lcdn::cfa635::Image>{});
   } else if (now < app.charset_test_until) {
     const auto rows = lcdn::cfa635::CharsetTestRows();
     for (int row = 0; row < lcdn::cfa635::kRows; ++row) {
@@ -239,15 +240,18 @@ void Render(TrayApp& app) {
       app.display->SetRow(row, obs_frame->rows[static_cast<size_t>(row)]);
     }
   } else {
-    // Already in the display's character set.
+    // Already in the display's character set: text on a CFA635, and drawn
+    // as pixels on a CFA835.
     const auto rows = app.media_panel.Render(NowPlaying(app), now);
+    lcdn::cfa635::Screen screen;
     for (int row = 0; row < lcdn::cfa635::kRows; ++row) {
-      app.display->SetDisplayRow(row, rows[static_cast<size_t>(row)]);
+      const std::string& bytes = rows[static_cast<size_t>(row)];
+      app.display->SetDisplayRow(row, bytes);
+      screen[static_cast<size_t>(row)] = lcdn::cfa635::FitDisplayRow(bytes);
     }
+    frame = lcdn::cfa635::FrameFromScreen(screen);
   }
-  if (!app.graphics_test_start) {
-    app.display->SetImages({});
-  }
+  app.display->SetFrame(std::move(frame));
   for (int led = 1; led < lcdn::cfa635::kLedCount; ++led) {
     app.display->SetLed(led, obs_frame
                                  ? obs_frame->leds[static_cast<size_t>(led - 1)]
@@ -306,7 +310,7 @@ void ShowStopped(lcdn::DisplayWorker& display) {
   display.SetRow(1, "");
   display.SetRow(2, "");
   display.SetRow(3, "Not running");
-  display.SetImages({});
+  display.SetFrame(std::nullopt);
   for (int led = 0; led < lcdn::cfa635::kLedCount; ++led) {
     display.SetLed(led, {.red = 0, .green = 0});
   }

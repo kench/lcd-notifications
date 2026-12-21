@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "cfa635/charset.h"
+#include "cfa635/frame.h"
 #include "cfa635/graphics.h"
 #include "cfa635/packet.h"
 #include "cfa635/screen.h"
@@ -90,12 +91,9 @@ void DisplayWorker::SetLed(int led, LedColor color) {
   wanted_leds_[static_cast<size_t>(led)] = color;
 }
 
-void DisplayWorker::SetImages(std::vector<cfa635::Image> images) {
-  std::erase_if(images, [](const cfa635::Image& image) {
-    return !cfa635::IsValid(image);
-  });
+void DisplayWorker::SetFrame(std::optional<cfa635::Frame> frame) {
   const std::scoped_lock lock(mutex_);
-  wanted_images_ = std::move(images);
+  wanted_frame_ = std::move(frame);
 }
 
 std::vector<DisplayEvent> DisplayWorker::TakeEvents() {
@@ -169,7 +167,8 @@ void DisplayWorker::Serve(cfa635::Transport& transport,
   cfa635::Screen shown = cfa635::BlankScreen();
   // Unknown until set: whatever the boot state left lit.
   std::array<std::optional<LedColor>, cfa635::kLedCount> shown_leds{};
-  std::vector<cfa635::Image> shown_images;
+  // What the display shows as pixels; nullopt while it shows text.
+  std::optional<cfa635::Frame> shown_frame;
 
   {
     const std::scoped_lock lock(mutex_);
@@ -185,7 +184,7 @@ void DisplayWorker::Serve(cfa635::Transport& transport,
   while (alive) {
     cfa635::Screen screen;
     std::array<LedColor, cfa635::kLedCount> leds;
-    std::vector<cfa635::Image> images;
+    std::optional<cfa635::Frame> frame;
     bool last_pass = false;
     {
       const std::scoped_lock lock(mutex_);
@@ -194,22 +193,42 @@ void DisplayWorker::Serve(cfa635::Transport& transport,
       screen = wanted_screen_;
       leds = wanted_leds_;
       if (graphics) {
-        images = wanted_images_;
+        frame = wanted_frame_;
       }
     }
 
-    // Images that change or go away take the screen back to text only:
-    // cleared, then every row written again below.
-    if (images != shown_images && !shown_images.empty()) {
+    if (frame) {
+      // The whole frame the first time, then what changed.
+      const std::vector<cfa635::Image> images =
+          shown_frame ? cfa635::FrameChanges(*shown_frame, *frame)
+                      : std::vector<cfa635::Image>{cfa635::WholeFrame(*frame)};
+      for (const cfa635::Image& image : images) {
+        // A frame's images are always valid, so the packet is always made.
+        const std::optional<cfa635::Packet> packet = cfa635::SendImage(image);
+        if (!packet ||
+            !Answered(session.SendWithStream(*packet, image.pixels))) {
+          alive = false;
+          break;
+        }
+        last_answer = Clock::now();
+      }
+      // Recorded even if the display refused it, so it isn't sent forever.
+      shown_frame = std::move(frame);
+    } else if (shown_frame) {
+      // Back to text: cleared, then every row written again below.
       if (!Answered(session.Send(cfa635::ClearScreen()))) {
         break;
       }
       shown = cfa635::BlankScreen();
-      shown_images.clear();
+      shown_frame.reset();
       last_answer = Clock::now();
     }
 
-    for (const cfa635::TextRun& run : cfa635::Diff(shown, screen)) {
+    // Text erases the pixels of a frame: none while one is shown.
+    const std::vector<cfa635::TextRun> runs =
+        shown_frame ? std::vector<cfa635::TextRun>{}
+                    : cfa635::Diff(shown, screen);
+    for (const cfa635::TextRun& run : runs) {
       // Diff() runs always fit on their row, so the packet is always made.
       const std::optional<cfa635::Packet> packet =
           cfa635::SendDataToLcd(run.column, run.row, run.text);
@@ -220,21 +239,6 @@ void DisplayWorker::Serve(cfa635::Transport& transport,
       // Recorded even if the display refused it, so it isn't sent forever.
       shown[static_cast<size_t>(run.row)].replace(
           static_cast<size_t>(run.column), run.text.size(), run.text);
-      last_answer = Clock::now();
-    }
-
-    if (alive && images != shown_images) {
-      for (const cfa635::Image& image : images) {
-        // SetImages() kept only valid images, so the packet is always made.
-        const std::optional<cfa635::Packet> packet = cfa635::SendImage(image);
-        if (!packet ||
-            !Answered(session.SendWithStream(*packet, image.pixels))) {
-          alive = false;
-          break;
-        }
-      }
-      // Recorded even if the display refused one, so it isn't sent forever.
-      shown_images = images;
       last_answer = Clock::now();
     }
 
