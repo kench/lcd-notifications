@@ -80,6 +80,10 @@ bottom.
 ▶ Spotify  1:23/3:45    (the display's own font)
 ```
 
+Text too long for its line shows a screen-wide piece at a time, 3 seconds
+each, breaking between words where it can: the display smears text that
+moves, so it doesn't scroll.
+
 Characters take Hong Kong's forms for now (its set also has Taiwan's
 characters and Japanese kana); a setting for the region's forms comes next,
 and simplified characters show as `?` until then.
@@ -94,7 +98,7 @@ Beyoncé
 I Am... Sasha Fierce
 ```
 
-`▶` is playing, `||` paused. Text too long for its line scrolls.
+`▶` is playing, `||` paused. Text too long for its row scrolls.
 
 From the keypad: **Enter** plays or pauses, **Up** goes back a track,
 **Down** skips to the next, as far as the player allows.

@@ -7,6 +7,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "cfa635/charset.h"
 #include "cfa635/cjk-font.h"
@@ -62,43 +63,20 @@ std::string StatusRow(const NowPlaying& playing,
   return left + time;
 }
 
-// Draws `text` at y across the frame, scrolling if it's too wide
-// (PixelMarquee()); true if it is.
-bool DrawMarquee(cfa635::Frame& frame, int y, std::string_view text,
-                 const cfa635::CjkFont& font, cfa635::Region region, int size,
-                 std::chrono::steady_clock::duration elapsed) {
-  const int width = cfa635::LineWidth(text, font, region, size);
-  const int x = -PixelMarquee(width, cfa635::kFrameWidth, elapsed);
-  cfa635::DrawLine(frame, x, y, text, font, region, size);
-  if (width <= cfa635::kFrameWidth) {
-    return false;
-  }
-  cfa635::DrawLine(frame, x + width + kPixelMarqueeGap, y, text, font, region,
+// Draws `text` at y across the frame, or the piece of it that's showing
+// `elapsed` after it first did, if it's too long.
+void DrawPaged(cfa635::Frame& frame, int y, std::string_view text,
+               const cfa635::CjkFont& font, cfa635::Region region, int size,
+               std::chrono::steady_clock::duration elapsed) {
+  const std::vector<std::string> pieces =
+      cfa635::SplitLine(text, font, region, size, cfa635::kFrameWidth);
+  const auto page = static_cast<size_t>(
+      (elapsed < elapsed.zero() ? elapsed.zero() : elapsed) / kPageTime);
+  cfa635::DrawLine(frame, 0, y, pieces[page % pieces.size()], font, region,
                    size);
-  return true;
 }
 
 }  // namespace
-
-int PixelMarquee(int width, int window,
-                 std::chrono::steady_clock::duration elapsed) {
-  if (width <= window) {
-    return 0;
-  }
-  using std::chrono::milliseconds;
-  const int loop = width + kPixelMarqueeGap;
-  const milliseconds travel{(static_cast<int64_t>(loop) * 1000) /
-                            kMarqueeSpeed};
-  const milliseconds into_cycle =
-      std::chrono::duration_cast<milliseconds>(
-          elapsed < elapsed.zero() ? elapsed.zero() : elapsed) %
-      (kMarqueeHold + travel);
-  if (into_cycle < kMarqueeHold) {
-    return 0;
-  }
-  return static_cast<int>(
-      ((into_cycle - kMarqueeHold).count() * kMarqueeSpeed) / 1000);
-}
 
 std::string Marquee(std::string_view text, size_t width,
                     std::chrono::steady_clock::duration elapsed) {
@@ -159,7 +137,6 @@ cfa635::Frame MediaPanel::Draw(const std::optional<NowPlaying>& playing,
                                cfa635::Region region) {
   const Clock::duration showing = Showing(playing, now);
   cfa635::Frame frame;
-  scrolling_ = false;
   if (!playing) {
     cfa635::DrawText(frame, 0, 0, cfa635::ToCgrom("Nothing playing"));
     return frame;
@@ -169,11 +146,10 @@ cfa635::Frame MediaPanel::Draw(const std::optional<NowPlaying>& playing,
     line += " \u00B7 ";  // ·
   }
   line += playing->album;
-  const bool title_scrolls = DrawMarquee(frame, 0, playing->title, font, region,
-                                         cfa635::kLargeText, showing);
-  const bool line_scrolls = DrawMarquee(frame, cfa635::kLargeText, line, font,
-                                        region, cfa635::kSmallText, showing);
-  scrolling_ = title_scrolls || line_scrolls;
+  DrawPaged(frame, 0, playing->title, font, region, cfa635::kLargeText,
+            showing);
+  DrawPaged(frame, cfa635::kLargeText, line, font, region, cfa635::kSmallText,
+            showing);
   cfa635::DrawTextAt(frame, 0, kStatusTop, StatusRow(*playing, now));
   return frame;
 }

@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <optional>
 #include <span>
+#include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
@@ -158,6 +159,61 @@ std::optional<Glyph> CjkFont::Find(Region region, char32_t code_point,
 int LineWidth(std::string_view text, const CjkFont& font, Region region,
               int size) {
   return Layout(text, font, region, size, [](int, const Glyph&) {});
+}
+
+std::vector<std::string> SplitLine(std::string_view text, const CjkFont& font,
+                                   Region region, int size, int width) {
+  // Text that fits is unchanged, spaces and all.
+  if (LineWidth(text, font, region, size) <= width) {
+    return {std::string(text)};
+  }
+  std::vector<std::string> pieces;
+  const auto finish = [&](size_t begin, size_t end) {
+    std::string_view piece = text.substr(begin, end - begin);
+    while (!piece.empty() && piece.back() == ' ') {
+      piece.remove_suffix(1);
+    }
+    if (!piece.empty()) {
+      pieces.emplace_back(piece);
+    }
+  };
+  size_t start = 0;  // Where the current piece starts.
+  int used = 0;      // Its width so far.
+  size_t space = 0;  // After its last space, if > start.
+  size_t i = 0;
+  while (i < text.size()) {
+    const size_t begin = i;
+    const std::optional<char32_t> code_point = DecodeUtf8(text, &i);
+    const char32_t c = code_point.value_or(U'?');
+    if (begin == start && c == U' ') {
+      start = i;  // No piece starts with a space.
+      continue;
+    }
+    const std::optional<Glyph> glyph = FindOrReplace(font, region, c, size);
+    const int advance = glyph ? glyph->width : 0;
+    if (used + advance > width && begin > start) {
+      // Break after the last space, if there is one; else before this.
+      const size_t end = space > start ? space : begin;
+      finish(start, end);
+      start = end;
+      while (start < begin && text[start] == ' ') {
+        ++start;
+      }
+      used = LineWidth(text.substr(start, begin - start), font, region, size);
+      space = 0;
+      if (used + advance > width) {
+        finish(start, begin);
+        start = begin;
+        used = 0;
+      }
+    }
+    used += advance;
+    if (c == U' ') {
+      space = i;
+    }
+  }
+  finish(start, text.size());
+  return pieces;
 }
 
 int DrawLine(Frame& frame, int x, int y, std::string_view text,
