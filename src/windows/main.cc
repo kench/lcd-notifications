@@ -66,13 +66,14 @@ constexpr UINT_PTR kQuitTimerId = 1;
 // Every second: OBS's timecodes, and prompts that have waited too long.
 constexpr UINT_PTR kObsTimerId = 2;
 constexpr UINT kObsTimerMs = 1000;
-// Four times a second: scrolling text, and the track's position.
+// Four times a second: scrolling text (pages on a CFA835), and the track's
+// position.
+constexpr UINT_PTR kRenderTimerId = 3;
+constexpr UINT kRenderTimerMs = 250;
 // Whose forms of Chinese and Japanese characters Now Playing draws: Hong
 // Kong's, whose set (Big5-HKSCS) has Taiwan's, Cantonese characters and kana.
 // Until the setting for it.
 constexpr lcdn::cfa635::Region kCjkRegion = lcdn::cfa635::Region::kHongKong;
-constexpr UINT_PTR kRenderTimerId = 3;
-constexpr UINT kRenderTimerMs = 250;
 
 enum MenuCommand : UINT {
   kMenuVersion = 1,
@@ -98,6 +99,8 @@ struct TrayApp {
   std::unique_ptr<lcdn::DisplayWorker> display;
   // For the tooltip and the menu: where the display is, or that it isn't.
   std::wstring display_status = L"Looking for the display";
+  // The tooltip last shown, so it's only set when it changes.
+  std::wstring tooltip;
   std::unique_ptr<lcdn::obs::Client> obs;
   lcdn::ObsPanel obs_panel;
   std::unique_ptr<lcdn::windows::MediaWatcher> media;
@@ -196,10 +199,15 @@ bool AddTrayIcon(const TrayApp& app) {
   return Shell_NotifyIconW(NIM_SETVERSION, &data) != FALSE;
 }
 
-void UpdateTooltip(const TrayApp& app) {
+void UpdateTooltip(TrayApp& app) {
+  std::wstring text = TooltipText(app);
+  if (text == app.tooltip) {
+    return;
+  }
+  app.tooltip = std::move(text);
   NOTIFYICONDATAW data = IconData(app);
   data.uFlags = NIF_TIP | NIF_SHOWTIP;
-  wcsncpy_s(data.szTip, TooltipText(app).c_str(), _TRUNCATE);
+  wcsncpy_s(data.szTip, app.tooltip.c_str(), _TRUNCATE);
   Shell_NotifyIconW(NIM_MODIFY, &data);
 }
 

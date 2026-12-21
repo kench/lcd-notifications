@@ -4,6 +4,7 @@
 #include <array>
 #include <chrono>
 #include <cstddef>
+#include <cstdint>
 #include <functional>
 #include <mutex>
 #include <optional>
@@ -94,6 +95,7 @@ void DisplayWorker::SetLed(int led, LedColor color) {
 void DisplayWorker::SetFrame(std::optional<cfa635::Frame> frame) {
   const std::scoped_lock lock(mutex_);
   wanted_frame_ = std::move(frame);
+  ++wanted_frame_version_;
 }
 
 std::vector<DisplayEvent> DisplayWorker::TakeEvents() {
@@ -180,11 +182,16 @@ void DisplayWorker::Serve(cfa635::Transport& transport,
         .key = {}});
 
   Clock::time_point last_answer = Clock::now();
+  // When a frame last went out, and which SetFrame() it came from.
+  Clock::time_point last_frame_sent;
+  std::optional<uint64_t> frame_version;
   bool alive = true;
   while (alive) {
     cfa635::Screen screen;
     std::array<LedColor, cfa635::kLedCount> leds;
+    // The wanted frame, if it's new since the last pass.
     std::optional<cfa635::Frame> frame;
+    bool frame_wanted = false;
     bool last_pass = false;
     {
       const std::scoped_lock lock(mutex_);
@@ -193,7 +200,11 @@ void DisplayWorker::Serve(cfa635::Transport& transport,
       screen = wanted_screen_;
       leds = wanted_leds_;
       if (graphics) {
-        frame = wanted_frame_;
+        frame_wanted = wanted_frame_.has_value();
+        if (frame_wanted && frame_version != wanted_frame_version_) {
+          frame = wanted_frame_;
+          frame_version = wanted_frame_version_;
+        }
       }
     }
 
@@ -212,15 +223,19 @@ void DisplayWorker::Serve(cfa635::Transport& transport,
         }
         last_answer = Clock::now();
       }
+      if (!images.empty()) {
+        last_frame_sent = Clock::now();
+      }
       // Recorded even if the display refused it, so it isn't sent forever.
       shown_frame = std::move(frame);
-    } else if (shown_frame) {
+    } else if (shown_frame && !frame_wanted) {
       // Back to text: cleared, then every row written again below.
       if (!Answered(session.Send(cfa635::ClearScreen()))) {
         break;
       }
       shown = cfa635::BlankScreen();
       shown_frame.reset();
+      frame_version.reset();
       last_answer = Clock::now();
     }
 
@@ -266,7 +281,9 @@ void DisplayWorker::Serve(cfa635::Transport& transport,
       alive = ping && Answered(session.Send(*ping));
       last_answer = Clock::now();
     }
-    alive = alive && session.Poll(options_.poll_interval);
+    const bool busy = Clock::now() - last_frame_sent < options_.busy_time;
+    alive = alive && session.Poll(busy ? options_.busy_poll_interval
+                                       : options_.poll_interval);
   }
 
   {

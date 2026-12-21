@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <optional>
 #include <span>
+#include <string>
 #include <vector>
 
 #include "cfa635/cjk-font.h"
@@ -108,6 +109,40 @@ void TestDrawLine(const CjkFont& font) {
                                 Region::kChina, kLargeText) == 64);
 }
 
+void TestSplitLine(const CjkFont& font) {
+  using lcdn::cfa635::SplitLine;
+  using Pieces = std::vector<std::string>;
+  // Text that fits is one piece, as it is; so is empty text.
+  assert(SplitLine("Halo ", font, Region::kJapan, kSmallText, 240) ==
+         Pieces{"Halo "});
+  assert(SplitLine("", font, Region::kJapan, kSmallText, 240) == Pieces{""});
+  // Latin breaks after a space (10 px each: 24 fit), dropping it.
+  assert(SplitLine("Beyonc\xC3\xA9 \u00B7 I Am... Sasha Fierce", font,
+                   Region::kJapan, kSmallText, 240) ==
+         (Pieces{"Beyonc\xC3\xA9 \u00B7 I Am... Sasha", "Fierce"}));
+  // Spaces where it breaks are dropped, at the end and the start.
+  assert(SplitLine("aaaaaaaaaaaaaaaaaaaa    bbbbbbbbbbbbbbbbbbbbb", font,
+                   Region::kJapan, kSmallText, 240) ==
+         (Pieces{"aaaaaaaaaaaaaaaaaaaa", "bbbbbbbbbbbbbbbbbbbbb"}));
+  // Without spaces, between characters: 7 of 32 px in 240.
+  const std::string ten =
+      "\u4E2D\u4E2D\u4E2D\u4E2D\u4E2D\u4E2D\u4E2D\u4E2D\u4E2D\u4E2D";
+  assert(SplitLine(ten, font, Region::kJapan, kLargeText, 240) ==
+         (Pieces{ten.substr(0, size_t{7} * 3), ten.substr(size_t{7} * 3)}));
+  // A word too long for a piece is broken too.
+  const std::string word(30, 'x');
+  assert(SplitLine("a " + word, font, Region::kJapan, kSmallText, 240) ==
+         (Pieces{"a", word.substr(0, 24), word.substr(24)}));
+  // Every piece fits.
+  for (const std::string& piece :
+       SplitLine("\u3072\u3068\u308A\u307C\u3063\u3061\u6771\u4EAC "
+                 "(Live ver.)",
+                 font, Region::kJapan, kLargeText, 240)) {
+    assert(lcdn::cfa635::LineWidth(piece, font, Region::kJapan, kLargeText) <=
+           240);
+  }
+}
+
 void TestLoadRefusesDamage(const std::vector<uint8_t>& file) {
   const auto load = [](std::vector<uint8_t> bytes) {
     return CjkFont::Load(bytes).has_value();
@@ -165,6 +200,7 @@ int main() {
   assert(font);
   TestFind(*font);
   TestDrawLine(*font);
+  TestSplitLine(*font);
   TestLoadRefusesDamage(file);
   return 0;
 }

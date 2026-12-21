@@ -118,22 +118,41 @@ Image WholeFrame(const Frame& frame) {
 }
 
 std::vector<Image> FrameChanges(const Frame& shown, const Frame& wanted) {
-  std::vector<Image> images;
+  // Each band's first and last changed columns (last < first: none).
+  std::array<int, kRows> first{};
+  std::array<int, kRows> last{};
   for (int band = 0; band < kRows; ++band) {
-    int first = kFrameWidth;
-    int last = -1;
+    const auto b = static_cast<size_t>(band);
+    first[b] = kFrameWidth;
+    last[b] = -1;
     for (int y = band * kCellHeight; y < (band + 1) * kCellHeight; ++y) {
       for (int x = 0; x < kFrameWidth; ++x) {
         if (shown.pixels[Index(x, y)] != wanted.pixels[Index(x, y)]) {
-          first = x < first ? x : first;
-          last = x > last ? x : last;
+          first[b] = x < first[b] ? x : first[b];
+          last[b] = x > last[b] ? x : last[b];
         }
       }
     }
-    if (last >= first) {
-      images.push_back(Cut(wanted, first, band * kCellHeight, last - first + 1,
-                           kCellHeight));
+  }
+  // One image for each run of changed bands, so a 32 px line moves at once.
+  std::vector<Image> images;
+  for (int band = 0; band < kRows;) {
+    if (last[static_cast<size_t>(band)] < first[static_cast<size_t>(band)]) {
+      ++band;
+      continue;
     }
+    int left = kFrameWidth;
+    int right = -1;
+    const int top = band;
+    for (; band < kRows &&
+           last[static_cast<size_t>(band)] >= first[static_cast<size_t>(band)];
+         ++band) {
+      const auto b = static_cast<size_t>(band);
+      left = first[b] < left ? first[b] : left;
+      right = last[b] > right ? last[b] : right;
+    }
+    images.push_back(Cut(wanted, left, top * kCellHeight, right - left + 1,
+                         (band - top) * kCellHeight));
   }
   return images;
 }
