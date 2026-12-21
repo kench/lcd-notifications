@@ -121,11 +121,13 @@ it shows:
 ```
 
 and after 5 seconds also writes `TEXT` over the start of the title and
-`ROW 2` at the end of the third text row. Please send a photo of each stage
-(or open an issue): they show where the display puts its text rows (is there
-a gap or an overlap between the 16 px line and the status row, and where
-does `ROW 2` sit against it?), and what text does to pixels under it (does
-`TEXT` replace them cleanly, mix with them, or stay hidden?). A CFA635 has no
+`ROW 2` at the end of the third text row. The pictures should line up with
+the text rows (the status row right under the 16 px line, as in the box
+above), light on the blue display like the text. Text written over pictures
+erases them: on the CFA835 any text write redraws the whole text grid, blank
+cells included, so `TEXT` and `ROW 2` appear on an empty screen with the
+status row. If any line or dot of the pictures is left after that, or after
+the test ends, please send a photo or open an issue. A CFA635 has no
 graphics: there the test says so.
 
 The two Noto rows are bitmaps rendered from the fonts by

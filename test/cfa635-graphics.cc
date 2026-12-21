@@ -171,11 +171,12 @@ void TestSendWithStreamIsNotRetried() {
 void TestGraphicsTestScreen() {
   const std::vector<Image> images = lcdn::GraphicsTestImages();
   assert(images.size() == 2);
-  assert(images[0].y == 0 && images[0].height == 32);
-  assert(images[1].y == 32 && images[1].height == 16);
+  // On the text grid: rows 0-1, then row 2.
+  assert(images[0].x == 2 && images[0].y == 2 && images[0].height == 32);
+  assert(images[1].x == 2 && images[1].y == 34 && images[1].height == 16);
   for (const Image& image : images) {
     assert(lcdn::cfa635::IsValid(image));
-    assert(image.width == lcdn::cfa635::kScreenWidth);
+    assert(image.width == 240);
     // Something is drawn.
     assert(std::ranges::count(image.pixels, kInk) > 100);
   }

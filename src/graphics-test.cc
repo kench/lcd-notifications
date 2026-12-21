@@ -22,12 +22,15 @@ namespace {
 std::vector<cfa635::Image> GraphicsTestImages() {
   std::vector<cfa635::Image> images;
   // The bitmaps are made for these sizes, so both images are always made.
+  constexpr int kWidth = cfa635::kColumns * cfa635::kCellWidth;
   if (std::optional<cfa635::Image> title =
-          cfa635::ImageFromBits(0, 0, cfa635::kScreenWidth, 32, kTitleBits)) {
+          cfa635::ImageFromBits(cfa635::kTextLeft, cfa635::kTextTop, kWidth,
+                                2 * cfa635::kCellHeight, kTitleBits)) {
     images.push_back(std::move(*title));
   }
   if (std::optional<cfa635::Image> subtitle = cfa635::ImageFromBits(
-          0, 32, cfa635::kScreenWidth, 16, kSubtitleBits)) {
+          cfa635::kTextLeft, cfa635::kTextTop + (2 * cfa635::kCellHeight),
+          kWidth, cfa635::kCellHeight, kSubtitleBits)) {
     images.push_back(std::move(*subtitle));
   }
   return images;

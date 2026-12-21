@@ -22,7 +22,8 @@ import sys
 from PIL import Image, ImageDraw, ImageFont
 
 OUTPUT = "src/graphics-test-bits.inc"
-WIDTH = 244
+# The text grid's width: 20 cells of 12 px (cfa635::kCellWidth).
+WIDTH = 240
 TITLE = "說好的幸福呢"
 SUBTITLE = "周杰倫 · 魔杰座"
 

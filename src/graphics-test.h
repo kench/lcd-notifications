@@ -21,8 +21,9 @@ inline constexpr std::chrono::seconds kGraphicsTestTime{30};
 // When it writes text over the images, to see which wins.
 inline constexpr std::chrono::seconds kGraphicsTestOverwriteAt{5};
 
-// A 32 px title at the top (rows 0-31) and a 16 px line under it (32-47),
-// drawn from Noto Sans CJK (tools/render-graphics-test.py).
+// A 32 px title over text rows 0 and 1 and a 16 px line over text row 2,
+// each as wide as the text grid (cfa635::kTextLeft...), drawn from Noto Sans
+// CJK (tools/render-graphics-test.py).
 std::vector<cfa635::Image> GraphicsTestImages();
 
 // The text rows (UTF-8) `elapsed` into the test: the status row on row 3,
