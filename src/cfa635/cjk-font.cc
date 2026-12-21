@@ -189,6 +189,25 @@ constexpr std::string_view kIdeographicSpace = "\u3000";
 
 bool IsSpace(char32_t c) { return c == U' ' || c == U'\u3000'; }
 
+// Marks that shouldn't end a piece: they open what follows.
+bool IsOpening(char32_t c) {
+  return std::u32string_view(
+             U"([{\u2018\u201C\u3008\u300A\u300C\u300E"
+             U"\u3010\u3014\u3016\u3018\uFF08\uFF3B"
+             U"\uFF5B")
+             .find(c) != std::u32string_view::npos;
+}
+
+// Marks that shouldn't start one: they close or follow what's before.
+bool IsClosing(char32_t c) {
+  return std::u32string_view(
+             U")]},.!?:;\u2019\u201D\u2026\u3001\u3002"
+             U"\u3009\u300B\u300D\u300F\u3011\u3015"
+             U"\u3017\u3019\u30FB\uFF01\uFF09\uFF0C"
+             U"\uFF0E\uFF1A\uFF1B\uFF1F\uFF3D\uFF5D")
+             .find(c) != std::u32string_view::npos;
+}
+
 // The length of the space (ASCII or ideographic) at text[at], or 0.
 size_t SpaceAt(std::string_view text, size_t at) {
   if (at < text.size() && text[at] == ' ') {
@@ -226,6 +245,9 @@ std::vector<std::string> SplitLine(std::string_view text, const CjkFont& font,
   size_t start = 0;  // Where the current piece starts.
   int used = 0;      // Its width so far.
   size_t space = 0;  // After its last space, if > start.
+  // The character before this one, and where it starts.
+  char32_t previous = U' ';
+  size_t previous_begin = 0;
   size_t i = 0;
   while (i < text.size()) {
     const size_t begin = i;
@@ -238,8 +260,16 @@ std::vector<std::string> SplitLine(std::string_view text, const CjkFont& font,
     const std::optional<Glyph> glyph = FindOrReplace(font, region, c, size);
     const int advance = glyph ? glyph->width : 0;
     if (used + advance > width && begin > start) {
-      // Break after the last space, if there is one; else before this.
-      const size_t end = space > start ? space : begin;
+      // Break after the last space, if there is one; else before this,
+      // or before the one before if that keeps a closing mark off the start
+      // of the next piece, or an opening one off the end of this.
+      size_t end = begin;
+      if (space > start) {
+        end = space;
+      } else if (previous_begin > start &&
+                 (IsClosing(c) || IsOpening(previous))) {
+        end = previous_begin;
+      }
       finish(start, end);
       start = end;
       while (start < begin && SpaceAt(text, start) > 0) {
@@ -252,11 +282,17 @@ std::vector<std::string> SplitLine(std::string_view text, const CjkFont& font,
         start = begin;
         used = 0;
       }
+      if (begin == start && IsSpace(c)) {
+        start = i;  // Nor with the space it broke at.
+        continue;
+      }
     }
     used += advance;
     if (IsSpace(c)) {
       space = i;
     }
+    previous = c;
+    previous_begin = begin;
   }
   finish(start, text.size());
   return pieces;
