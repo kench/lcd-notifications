@@ -18,16 +18,19 @@
 
 #include <array>
 #include <chrono>
+#include <cstdint>
 #include <cstdlib>
 #include <cwchar>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
 
 #include "cfa635/charset.h"
+#include "cfa635/cjk-font.h"
 #include "cfa635/frame.h"
 #include "cfa635/screen.h"
 #include "display-worker.h"
@@ -98,9 +101,25 @@ struct TrayApp {
   lcdn::Pager pager;
   // The character test (tray menu) shows until then.
   std::chrono::steady_clock::time_point charset_test_until;
+  // Chinese and Japanese characters (the app's resource); nullopt if it
+  // couldn't be loaded.
+  std::optional<lcdn::cfa635::CjkFont> cjk_font;
   // When the graphics test (tray menu) started, while it runs.
   std::optional<std::chrono::steady_clock::time_point> graphics_test_start;
 };
+
+// The font in the app's resources, which stay loaded while it runs.
+std::optional<lcdn::cfa635::CjkFont> LoadCjkFont(HINSTANCE instance) {
+  HRSRC found =
+      FindResourceW(instance, MAKEINTRESOURCEW(LCDN_IDR_CJK_FONT), RT_RCDATA);
+  HGLOBAL loaded = found ? LoadResource(instance, found) : nullptr;
+  const void* data = loaded ? LockResource(loaded) : nullptr;
+  if (data == nullptr) {
+    return std::nullopt;
+  }
+  return lcdn::cfa635::CjkFont::Load(std::span<const uint8_t>(
+      static_cast<const uint8_t*>(data), SizeofResource(instance, found)));
+}
 
 // How long the character test stays on the display.
 constexpr std::chrono::seconds kCharsetTestTime{30};
@@ -222,8 +241,8 @@ void Render(TrayApp& app) {
   // The pages drawn as pixels on a CFA835; the rest are text.
   std::optional<lcdn::cfa635::Frame> frame;
   if (app.graphics_test_start) {
-    if (app.display->graphics()) {
-      frame = lcdn::GraphicsTestFrame();
+    if (app.display->graphics() && app.cjk_font) {
+      frame = lcdn::GraphicsTestFrame(*app.cjk_font);
     } else {
       const auto rows = lcdn::GraphicsTestUnsupportedRows();
       for (int row = 0; row < lcdn::cfa635::kRows; ++row) {
@@ -493,6 +512,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE /*previous*/,
 
   TrayApp app;
   app.instance = instance;
+  app.cjk_font = LoadCjkFont(instance);
   // The small size is the notification area's.
   app.icon = LoadAppIcon(instance, LIM_SMALL);
   HICON large_icon = LoadAppIcon(instance, LIM_LARGE);

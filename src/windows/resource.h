@@ -5,6 +5,9 @@
 // compiler only understands the preprocessor.
 #define LCDN_IDI_APP 101
 
+// resources/fonts/noto-cjk.bin: Chinese and Japanese characters as bitmaps.
+#define LCDN_IDR_CJK_FONT 301
+
 // The OBS connection dialog and its controls.
 #define LCDN_IDD_OBS 201
 #define LCDN_IDC_OBS_ENABLED 1001

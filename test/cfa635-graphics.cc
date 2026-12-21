@@ -9,12 +9,14 @@
 #include <optional>
 #include <vector>
 
+#include "cfa635/cjk-font.h"
 #include "cfa635/frame.h"
 #include "cfa635/graphics.h"
 #include "cfa635/packet.h"
 #include "cfa635/session.h"
 #include "cfa635/transport.h"
 #include "fake-cfa635.h"
+#include "font-file.h"
 #include "graphics-test.h"
 
 namespace {
@@ -170,7 +172,11 @@ void TestSendWithStreamIsNotRetried() {
 }
 
 void TestGraphicsTestScreen() {
-  const lcdn::cfa635::Frame frame = lcdn::GraphicsTestFrame();
+  const std::vector<uint8_t> file = ReadFontFile();
+  const std::optional<lcdn::cfa635::CjkFont> font =
+      lcdn::cfa635::CjkFont::Load(file);
+  assert(font);
+  const lcdn::cfa635::Frame frame = lcdn::GraphicsTestFrame(*font);
   // Something is drawn in each part: the title, the line under it, the
   // status row.
   const auto ink_in = [&](int top, int height) {

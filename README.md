@@ -109,11 +109,14 @@ If a character looks wrong, please open an issue with a photo.
 ### Graphics test (CFA835)
 
 On a CFA835 the Now Playing page is drawn as pixels, in the display's own
-font, so it looks the same as text; only what changes is sent. This is the
-first step towards Chinese and Japanese titles, which the display's
-character set doesn't have: they'll be drawn the same way, a 32 px title
-over a 16 px line. Choose **Graphics test** in the tray menu to see that
-layout on your display for 30 seconds:
+font, so it looks the same as text; only what changes is sent. The app now
+carries Chinese and Japanese characters, which the display's character set
+doesn't have, as pixels too: each region's forms (Hong Kong, Taiwan,
+mainland China, Japan) from the Noto fonts, 16 and 32 px high, with Latin,
+Greek and Cyrillic from Noto Sans Mono. Now Playing will use them next, a
+32 px title over a 16 px line. Choose **Graphics test** in the tray menu to
+see that layout on your display for 30 seconds, drawn from those
+characters:
 
 ```
 說好的幸福呢          (32 px, Noto Sans Mono CJK TC Bold)
@@ -126,8 +129,9 @@ nothing left at the edges afterwards; if not, please send a photo or open an
 issue. A CFA635 has no graphics: there the test says so, and Now Playing
 stays text.
 
-The two Noto rows are bitmaps rendered from the fonts by
-`tools/render-graphics-test.py`; the app doesn't ship the fonts.
+The characters are bitmaps drawn from the fonts by `tools/make-cjk-font.py`;
+the app ships the bitmaps, not the fonts. Fonts, versions and licences (SIL
+Open Font License 1.1) are in [resources/fonts](resources/fonts/README.md).
 
 ## OBS Studio
 

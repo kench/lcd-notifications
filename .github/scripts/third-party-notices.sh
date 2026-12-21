@@ -1,8 +1,9 @@
 #!/bin/sh
 # Prints THIRD-PARTY-NOTICES.txt for a release: the licence text of every vcpkg
 # port linked into the app (each port installs it as share/<port>/copyright),
-# leaving out vcpkg's own build helpers (vcpkg-*), which aren't linked, and the
-# attribution and licence of the app icon (OpenMoji, CC BY-SA 4.0). Run from the
+# leaving out vcpkg's own build helpers (vcpkg-*), which aren't linked, the
+# attribution and licence of the app icon (OpenMoji, CC BY-SA 4.0), and the
+# fonts drawn into resources/fonts/noto-cjk.bin (Noto, OFL 1.1). Run from the
 # repository's root.
 #
 #   .github/scripts/third-party-notices.sh build/vcpkg_installed/x64-windows-static
@@ -44,3 +45,21 @@ resources/icon/.
 
 EOT
 cat resources/icon/LICENSE-CC-BY-SA-4.0.txt
+
+section "Noto fonts (Chinese, Japanese and Latin characters on the CFA835)"
+cat <<'EOT'
+The app draws characters on the CFA835 from 1-bit bitmaps of these fonts
+(resources/fonts/noto-cjk.bin in the lcd-notifications repository):
+
+  Noto Sans CJK HK, TC, SC and JP Medium, version 2.004
+  Noto Sans Mono CJK HK, TC, SC and JP Bold, version 2.004
+    (c) 2014-2021 Adobe (http://www.adobe.com/), with Reserved Font Name
+    "Source"; https://github.com/notofonts/noto-cjk
+  Noto Sans Mono Bold, version 2.015
+    Copyright 2022 The Noto Project Authors;
+    https://github.com/notofonts/latin-greek-cyrillic
+
+All are licensed under the SIL Open Font License 1.1:
+
+EOT
+cat resources/fonts/LICENSE-OFL-1.1.txt

@@ -5,6 +5,7 @@
 #include <chrono>
 #include <string>
 
+#include "cfa635/cjk-font.h"
 #include "cfa635/frame.h"
 #include "cfa635/packet.h"
 
@@ -17,10 +18,9 @@ namespace lcdn {
 // How long the test stays on the display.
 inline constexpr std::chrono::seconds kGraphicsTestTime{30};
 
-// A 32 px title over text rows 0 and 1, a 16 px line over row 2, both from
-// Noto Sans CJK (tools/render-graphics-test.py), and the status row in the
-// display's own font.
-cfa635::Frame GraphicsTestFrame();
+// A 32 px title over text rows 0 and 1, a 16 px line over row 2, both in
+// `font` (Taiwan's forms), and the status row in the display's own font.
+cfa635::Frame GraphicsTestFrame(const cfa635::CjkFont& font);
 
 // What the test shows instead on a display without graphics (the CFA635).
 std::array<std::string, cfa635::kRows> GraphicsTestUnsupportedRows();
