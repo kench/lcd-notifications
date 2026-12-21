@@ -6,6 +6,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "cfa635/cjk-font.h"
@@ -135,6 +136,45 @@ void TestSplitLine(const CjkFont& font) {
                    240) == (Pieces{four, four}));
   assert(SplitLine(four + "\u3000\u3000 " + four, font, Region::kTaiwan,
                    kLargeText, 240) == (Pieces{four, four}));
+  // A piece full where a space comes: the next doesn't start with it.
+  const std::string full = "\u4E2D\u4E2D\u4E2D\u4E2D\u4E2D\u4E2D\u4E2D";
+  assert(SplitLine(full + " with", font, Region::kTaiwan, kLargeText, 240) ==
+         (Pieces{full, "with"}));
+  // Opening marks don't end a piece, closing ones don't start one.
+  const std::string six =
+      "\u4E2D\u4E2D\u4E2D\u4E2D\u4E2D\u4E2D";  // 192 px at 32
+  assert(SplitLine(six + "\u300A\u4E2D\u4E2D", font, Region::kTaiwan,
+                   kLargeText,
+                   240) == (Pieces{six, "\u300A\u4E2D\u4E2D"}));  // 《中中
+  assert(SplitLine(six + "\u4E2D\u300B", font, Region::kTaiwan, kLargeText,
+                   240) == (Pieces{six, "\u4E2D\u300B"}));  // 中》
+  assert(SplitLine(six + "\u4E2D\uFF0C\u4E2D", font, Region::kTaiwan,
+                   kLargeText,
+                   240) == (Pieces{six, "\u4E2D\uFF0C\u4E2D"}));  // 中，中
+  // A long title: every piece fits, none ends with an opening mark or
+  // starts with a closing one.
+  const std::string title =
+      "[ENG SUB]\u3010\u7EAF\u4EAB\u3011\u8C2D\u548F\u9E9F\u9886\u8854"
+      "\u6F14\u5531\u300A\u670B\u53CB\u300B\uFF0C\u76F8\u805A\u65F6"
+      "\u5149\u77ED\u6682\uFF0C\u7F8E\u597D\u7684\u97F3\u4E50\u6C38"
+      "\u8FDC\u7559\u5B58\uFF01|\u300A\u6211\u4EEC\u7684\u6B4CII\u300B"
+      "Singing with legends S2 EP12\u3010\u4E1C\u65B9\u536B\u89C6\u5B98"
+      "\u65B9\u9891\u9053\u3011";
+  const Pieces pieces =
+      SplitLine(title, font, Region::kHongKong, kLargeText, 240);
+  assert(pieces.size() > 1);
+  for (const std::string& piece : pieces) {
+    assert(lcdn::cfa635::LineWidth(piece, font, Region::kHongKong,
+                                   kLargeText) <= 240);
+    assert(!piece.starts_with(' '));
+    for (const std::string_view opening : {"\u3010", "\u300A", "\uFF08", "["}) {
+      assert(!piece.ends_with(opening));
+    }
+    for (const std::string_view closing :
+         {"\u3011", "\u300B", "\uFF0C", "\uFF01", "]"}) {
+      assert(!piece.starts_with(closing));
+    }
+  }
   // A word too long for a piece is broken too.
   const std::string word(30, 'x');
   assert(SplitLine("a " + word, font, Region::kJapan, kSmallText, 240) ==
