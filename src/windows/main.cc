@@ -67,6 +67,10 @@ constexpr UINT_PTR kQuitTimerId = 1;
 constexpr UINT_PTR kObsTimerId = 2;
 constexpr UINT kObsTimerMs = 1000;
 // Four times a second: scrolling text, and the track's position.
+// Whose forms of Chinese and Japanese characters Now Playing draws: Hong
+// Kong's, whose set (Big5-HKSCS) has Taiwan's, Cantonese characters and kana.
+// Until the setting for it.
+constexpr lcdn::cfa635::Region kCjkRegion = lcdn::cfa635::Region::kHongKong;
 constexpr UINT_PTR kRenderTimerId = 3;
 constexpr UINT kRenderTimerMs = 250;
 
@@ -259,16 +263,19 @@ void Render(TrayApp& app) {
       app.display->SetRow(row, obs_frame->rows[static_cast<size_t>(row)]);
     }
   } else {
-    // Already in the display's character set: text on a CFA635, and drawn
-    // as pixels on a CFA835.
-    const auto rows = app.media_panel.Render(NowPlaying(app), now);
+    // Text on a CFA635; on a CFA835, drawn with the CJK font (or, if it
+    // didn't load, the text rows as pixels).
+    const std::optional<lcdn::media::NowPlaying> playing = NowPlaying(app);
+    const auto rows = app.media_panel.Render(playing, now);
     lcdn::cfa635::Screen screen;
     for (int row = 0; row < lcdn::cfa635::kRows; ++row) {
       const std::string& bytes = rows[static_cast<size_t>(row)];
       app.display->SetDisplayRow(row, bytes);
       screen[static_cast<size_t>(row)] = lcdn::cfa635::FitDisplayRow(bytes);
     }
-    frame = lcdn::cfa635::FrameFromScreen(screen);
+    frame = app.cjk_font
+                ? app.media_panel.Draw(playing, now, *app.cjk_font, kCjkRegion)
+                : lcdn::cfa635::FrameFromScreen(screen);
   }
   app.display->SetFrame(std::move(frame));
   for (int led = 1; led < lcdn::cfa635::kLedCount; ++led) {

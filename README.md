@@ -70,6 +70,23 @@ The display shows what Windows says is playing: the player in the media
 panel by the volume flyout, whichever app it is (the Spotify app, a browser,
 VLC, Media Player...). Nothing needs setting up and no account is used.
 
+On a CFA835 it's drawn as pixels, so Chinese and Japanese titles show as
+they should: the title large, artist and album below it, the time at the
+bottom.
+
+```
+說好的幸福呢            (32 px)
+周杰倫 · 魔杰座          (16 px)
+▶ Spotify  1:23/3:45    (the display's own font)
+```
+
+Characters take Hong Kong's forms for now (its set also has Taiwan's
+characters and Japanese kana); a setting for the region's forms comes next,
+and simplified characters show as `?` until then.
+
+A CFA635 has no graphics, so there it's four rows of text, in the display's
+own character set (see [Characters](#characters)):
+
 ```
 ▶ Spotify  1:23/3:45
 Halo
@@ -77,7 +94,7 @@ Beyoncé
 I Am... Sasha Fierce
 ```
 
-`▶` is playing, `||` paused. Titles longer than the row scroll.
+`▶` is playing, `||` paused. Text too long for its line scrolls.
 
 From the keypad: **Enter** plays or pauses, **Up** goes back a track,
 **Down** skips to the next, as far as the player allows.
@@ -92,7 +109,9 @@ The display has its own character set: ASCII, most Western European letters
 (é, ü, ñ, å, ø, ß, Ç...), some Czech, Slovak and Turkish ones (š, ž, č, ř,
 ğ, ş, ı), Greek capitals and a few lower case, and symbols such as ½ ± µ £
 ¥ “ ” ← → ▶ ♪ ♥. Other accented letters lose their accent (â is a), and
-what has no form there (Japanese, Cyrillic, emoji...) shows as `?`.
+what has no form there (Japanese, Cyrillic, emoji...) shows as `?`, except
+on a CFA835's Now Playing page, which draws Chinese, Japanese, Greek and
+Cyrillic itself.
 
 To check it on your display, choose **Character test** in the tray menu. For
 30 seconds the display shows:
@@ -108,15 +127,11 @@ If a character looks wrong, please open an issue with a photo.
 
 ### Graphics test (CFA835)
 
-On a CFA835 the Now Playing page is drawn as pixels, in the display's own
-font, so it looks the same as text; only what changes is sent. The app now
-carries Chinese and Japanese characters, which the display's character set
-doesn't have, as pixels too: each region's forms (Hong Kong, Taiwan,
-mainland China, Japan) from the Noto fonts, 16 and 32 px high, with Latin,
-Greek and Cyrillic from Noto Sans Mono. Now Playing will use them next, a
-32 px title over a 16 px line. Choose **Graphics test** in the tray menu to
-see that layout on your display for 30 seconds, drawn from those
-characters:
+On a CFA835 the Now Playing page is drawn as pixels, with Chinese and
+Japanese characters the display's character set doesn't have: each region's
+forms (Hong Kong, Taiwan, mainland China, Japan) from the Noto fonts, 16 and
+32 px high, with Latin, Greek and Cyrillic from Noto Sans Mono. Choose **Graphics test** in the tray menu to see that layout on your
+display for 30 seconds in Taiwan's forms, whatever is playing:
 
 ```
 說好的幸福呢          (32 px, Noto Sans Mono CJK TC Bold)

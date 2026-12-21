@@ -37,6 +37,11 @@ struct Frame {
 // characters) are left blank. Does nothing off the grid.
 void DrawText(Frame& frame, int column, int row, std::string_view bytes);
 
+// DrawText() from pixel (x, y) of the frame, for text that isn't on the
+// grid: the first character's cell has its top left there, and what falls
+// outside the frame is cut off.
+void DrawTextAt(Frame& frame, int x, int y, std::string_view bytes);
+
 // Pastes a 1-bit bitmap (rows of (width + 7) / 8 bytes, most significant bit
 // first, 1 for ink, as ImageFromBits()) with its top left at (x, y) of the
 // frame; what falls outside the frame is cut off. Does nothing if `bits` is

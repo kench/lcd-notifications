@@ -53,15 +53,21 @@ Image Cut(const Frame& frame, int x, int y, int width, int height) {
 }  // namespace
 
 void DrawText(Frame& frame, int column, int row, std::string_view bytes) {
-  if (row < 0 || row >= kRows || column < 0) {
+  if (row < 0 || row >= kRows || column < 0 || column >= kColumns) {
     return;
   }
-  for (size_t i = 0;
-       i < bytes.size() && column + static_cast<int>(i) < kColumns; ++i) {
+  DrawTextAt(frame, column * kCellWidth, row * kCellHeight,
+             bytes.substr(0, static_cast<size_t>(kColumns - column)));
+}
+
+void DrawTextAt(Frame& frame, int x, int y, std::string_view bytes) {
+  for (size_t i = 0; i < bytes.size(); ++i) {
+    const int left = x + (static_cast<int>(i) * kCellWidth);
+    if (left >= kFrameWidth) {
+      break;
+    }
     const auto code = static_cast<uint8_t>(bytes[i]);
     const std::array<uint8_t, kDotRows>& glyph = kCgromGlyphs[code];
-    const int left = (column + static_cast<int>(i)) * kCellWidth;
-    const int top = row * kCellHeight;
     for (int dot_row = 0; dot_row < kDotRows; ++dot_row) {
       for (int dot = 0; dot < kDotColumns; ++dot) {
         const auto shift = static_cast<unsigned>(kDotColumns - 1 - dot);
@@ -71,7 +77,7 @@ void DrawText(Frame& frame, int column, int row, std::string_view bytes) {
         for (int dy = 0; dy < kDotSize; ++dy) {
           for (int dx = 0; dx < kDotSize; ++dx) {
             Set(frame, left + (dot * kDotSize) + dx,
-                top + (dot_row * kDotSize) + dy, lit ? kInk : kPaper);
+                y + (dot_row * kDotSize) + dy, lit ? kInk : kPaper);
           }
         }
       }
