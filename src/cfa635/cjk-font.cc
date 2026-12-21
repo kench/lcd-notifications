@@ -1,0 +1,183 @@
+#include "cfa635/cjk-font.h"
+
+#include <algorithm>
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+#include <span>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+#include "cfa635/ascii.h"
+#include "cfa635/frame.h"
+
+namespace lcdn::cfa635 {
+
+namespace {
+
+// The file's layout: see tools/make-cjk-font.py.
+constexpr std::string_view kMagic = "LCDNCJK1";
+constexpr size_t kHeaderSize = 32;
+constexpr size_t kEntrySize = 8;
+
+size_t BitmapSize(int size) {
+  return static_cast<size_t>(size) * static_cast<size_t>(size) / 8;
+}
+
+uint32_t ReadU32(std::span<const uint8_t> bytes, size_t at) {
+  return static_cast<uint32_t>(bytes[at]) |
+         (static_cast<uint32_t>(bytes[at + 1]) << 8U) |
+         (static_cast<uint32_t>(bytes[at + 2]) << 16U) |
+         (static_cast<uint32_t>(bytes[at + 3]) << 24U);
+}
+
+uint16_t ReadU16(std::span<const uint8_t> bytes, size_t at) {
+  return static_cast<uint16_t>(static_cast<unsigned>(bytes[at]) |
+                               (static_cast<unsigned>(bytes[at + 1]) << 8U));
+}
+
+// The glyph for `code_point`, or '?' if the font lacks it.
+std::optional<Glyph> FindOrReplace(const CjkFont& font, Region region,
+                                   char32_t code_point, int size) {
+  if (std::optional<Glyph> glyph = font.Find(region, code_point, size)) {
+    return glyph;
+  }
+  return font.Find(region, U'?', size);
+}
+
+// Calls `draw` with each character's glyph in turn; returns the width.
+template <typename Draw>
+int Layout(std::string_view text, const CjkFont& font, Region region, int size,
+           Draw draw) {
+  int x = 0;
+  size_t i = 0;
+  while (i < text.size()) {
+    const std::optional<char32_t> code_point = DecodeUtf8(text, &i);
+    const std::optional<Glyph> glyph =
+        FindOrReplace(font, region, code_point.value_or(U'?'), size);
+    if (glyph) {
+      draw(x, *glyph);
+      x += glyph->width;
+    }
+  }
+  return x;
+}
+
+}  // namespace
+
+std::optional<CjkFont> CjkFont::Load(std::span<const uint8_t> file) {
+  if (file.size() < kHeaderSize ||
+      std::string_view(reinterpret_cast<const char*>(file.data()),
+                       kMagic.size()) != kMagic) {
+    return std::nullopt;
+  }
+  const size_t small_count = ReadU32(file, 8);
+  const size_t large_count = ReadU32(file, 12);
+  size_t at = kHeaderSize;
+  const size_t small_bytes = small_count * BitmapSize(kSmallText);
+  const size_t large_bytes = large_count * BitmapSize(kLargeText);
+  if (file.size() - at <
+      small_bytes + large_bytes + small_count + large_count) {
+    return std::nullopt;
+  }
+  CjkFont font;
+  font.small_ = file.subspan(at, small_bytes);
+  at += small_bytes;
+  font.large_ = file.subspan(at, large_bytes);
+  at += large_bytes;
+  font.small_widths_ = file.subspan(at, small_count);
+  at += small_count;
+  font.large_widths_ = file.subspan(at, large_count);
+  at += large_count;
+  const auto too_wide = [](std::span<const uint8_t> widths, int size) {
+    return std::ranges::any_of(
+        widths, [&](uint8_t w) { return std::cmp_greater(w, size); });
+  };
+  if (too_wide(font.small_widths_, kSmallText) ||
+      too_wide(font.large_widths_, kLargeText)) {
+    return std::nullopt;
+  }
+  for (size_t region = 0; region < kRegions; ++region) {
+    const size_t bytes = ReadU32(file, 16 + (4 * region)) * kEntrySize;
+    if (file.size() - at < bytes) {
+      return std::nullopt;
+    }
+    font.entries_[region] = file.subspan(at, bytes);
+    at += bytes;
+    // Every entry's bitmaps must be in the pools, and the code points in
+    // order, for Find()'s binary search.
+    uint32_t previous = 0;
+    for (size_t entry = 0; entry < bytes; entry += kEntrySize) {
+      const std::span<const uint8_t> entries = font.entries_[region];
+      const uint32_t code_point = ReadU32(entries, entry);
+      if ((entry > 0 && code_point <= previous) ||
+          ReadU16(entries, entry + 4) >= small_count ||
+          ReadU16(entries, entry + 6) >= large_count) {
+        return std::nullopt;
+      }
+      previous = code_point;
+    }
+  }
+  if (at != file.size()) {
+    return std::nullopt;
+  }
+  return font;
+}
+
+std::optional<Glyph> CjkFont::Find(Region region, char32_t code_point,
+                                   int size) const {
+  if (size != kSmallText && size != kLargeText) {
+    return std::nullopt;
+  }
+  const std::span<const uint8_t> entries =
+      entries_[static_cast<size_t>(region)];
+  size_t low = 0;
+  size_t high = entries.size() / kEntrySize;
+  while (low < high) {
+    const size_t middle = low + ((high - low) / 2);
+    const uint32_t found = ReadU32(entries, middle * kEntrySize);
+    if (found < code_point) {
+      low = middle + 1;
+    } else if (found > code_point) {
+      high = middle;
+    } else {
+      const bool small = size == kSmallText;
+      const size_t index =
+          ReadU16(entries, (middle * kEntrySize) + (small ? 4 : 6));
+      const size_t bytes = BitmapSize(size);
+      return Glyph{
+          .size = size,
+          .width = (small ? small_widths_ : large_widths_)[index],
+          .bits = (small ? small_ : large_).subspan(index * bytes, bytes)};
+    }
+  }
+  return std::nullopt;
+}
+
+int LineWidth(std::string_view text, const CjkFont& font, Region region,
+              int size) {
+  return Layout(text, font, region, size, [](int, const Glyph&) {});
+}
+
+int DrawLine(Frame& frame, int x, int y, std::string_view text,
+             const CjkFont& font, Region region, int size) {
+  return Layout(text, font, region, size, [&](int left, const Glyph& glyph) {
+    // Only the glyph's own columns, so it doesn't cover the next one.
+    const auto size = static_cast<size_t>(glyph.size);
+    const auto width = static_cast<size_t>(glyph.width);
+    const size_t stride = (width + 7) / 8;
+    std::vector<uint8_t> bits(stride * size, 0);
+    for (size_t row = 0; row < size; ++row) {
+      for (size_t column = 0; column < width; ++column) {
+        const unsigned shift = 7U - static_cast<unsigned>(column % 8);
+        const uint8_t byte = glyph.bits[(row * (size / 8)) + (column / 8)];
+        bits[(row * stride) + (column / 8)] |=
+            static_cast<uint8_t>(byte & (1U << shift));
+      }
+    }
+    DrawBits(frame, x + left, y, glyph.width, glyph.size, bits);
+  });
+}
+
+}  // namespace lcdn::cfa635

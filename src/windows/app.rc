@@ -7,6 +7,10 @@
 // OpenMoji's pager, CC BY-SA 4.0: see resources/icon/README.md.
 LCDN_IDI_APP ICON "../../resources/icon/app.ico"
 
+// Noto Sans CJK as bitmaps, SIL Open Font License 1.1: see
+// resources/fonts/README.md.
+LCDN_IDR_CJK_FONT RCDATA "../../resources/fonts/noto-cjk.bin"
+
 // Tray menu > OBS connection.
 LCDN_IDD_OBS DIALOGEX 0, 0, 260, 152
 STYLE DS_MODALFRAME | DS_CENTER | DS_SHELLFONT | WS_POPUP | WS_CAPTION | WS_SYSMENU

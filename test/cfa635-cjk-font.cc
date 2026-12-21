@@ -1,0 +1,170 @@
+#undef NDEBUG
+#include <algorithm>
+#include <cassert>
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+#include <span>
+#include <vector>
+
+#include "cfa635/cjk-font.h"
+#include "cfa635/frame.h"
+#include "cfa635/graphics.h"
+#include "font-file.h"
+
+namespace {
+
+using lcdn::cfa635::CjkFont;
+using lcdn::cfa635::Glyph;
+using lcdn::cfa635::kLargeText;
+using lcdn::cfa635::kSmallText;
+using lcdn::cfa635::Region;
+
+std::vector<uint8_t> Bits(const CjkFont& font, Region region, char32_t c,
+                          int size) {
+  const std::optional<Glyph> glyph = font.Find(region, c, size);
+  assert(glyph);
+  return {glyph->bits.begin(), glyph->bits.end()};
+}
+
+void TestFind(const CjkFont& font) {
+  for (const Region region :
+       {Region::kHongKong, Region::kTaiwan, Region::kChina, Region::kJapan}) {
+    for (const int size : {kSmallText, kLargeText}) {
+      // CJK square; Latin from Noto Sans Mono, 0.6 em; every glyph has ink.
+      const std::optional<Glyph> cjk = font.Find(region, U'\u4E2D', size);
+      assert(cjk && cjk->size == size && cjk->width == size &&
+             cjk->bits.size() == static_cast<size_t>(size * size / 8));
+      const std::optional<Glyph> latin = font.Find(region, U'A', size);
+      const int latin_width = size == kSmallText ? 10 : 19;
+      assert(latin && latin->width == latin_width);
+      assert(std::ranges::any_of(latin->bits, [](uint8_t b) { return b; }));
+      // Every letter as wide: é, Æ, Ł, Greek Ω, Cyrillic Ж.
+      for (const char32_t c :
+           {U'\u00E9', U'\u00C6', U'\u0141', U'\u03A9', U'\u0416'}) {
+        assert(font.Find(region, c, size)->width == latin_width);
+      }
+    }
+    assert(!font.Find(region, U'\U0001F3B5', kSmallText));  // 🎵
+    assert(!font.Find(region, U'\u4E2D', 24));
+  }
+  // Each region's own forms: 骨 in Hong Kong isn't 骨 in Taiwan (or China).
+  assert(Bits(font, Region::kHongKong, U'\u9AA8', kSmallText) !=
+         Bits(font, Region::kTaiwan, U'\u9AA8', kSmallText));
+  assert(Bits(font, Region::kTaiwan, U'\u9AA8', kSmallText) !=
+         Bits(font, Region::kChina, U'\u9AA8', kSmallText));
+  // Cantonese 嘅 is in Hong Kong's set (HKSCS), not Taiwan's (Big5); kana in
+  // Japan's.
+  assert(font.Find(Region::kHongKong, U'\u5605', kSmallText));
+  assert(!font.Find(Region::kTaiwan, U'\u5605', kSmallText));
+  assert(font.Find(Region::kJapan, U'\u304B', kLargeText));  // か
+}
+
+void TestDrawLine(const CjkFont& font) {
+  // 中 is 16 wide, "A" 10: 26 px, and drawn there.
+  lcdn::cfa635::Frame frame;
+  assert(lcdn::cfa635::LineWidth("\u4E2DA", font, Region::kTaiwan,
+                                 kSmallText) == 26);
+  assert(lcdn::cfa635::DrawLine(frame, 4, 2, "\u4E2DA", font, Region::kTaiwan,
+                                kSmallText) == 26);
+  const auto ink = [&](int left, int right) {
+    int count = 0;
+    for (int y = 0; y < lcdn::cfa635::kFrameHeight; ++y) {
+      for (int x = left; x < right; ++x) {
+        count +=
+            frame.pixels[(static_cast<size_t>(y) * lcdn::cfa635::kFrameWidth) +
+                         static_cast<size_t>(x)] == lcdn::cfa635::kInk
+                ? 1
+                : 0;
+      }
+    }
+    return count;
+  };
+  assert(ink(4, 20) > 20 && ink(20, 30) > 10);
+  assert(ink(0, 4) == 0 && ink(30, lcdn::cfa635::kFrameWidth) == 0);
+
+  // What the font lacks, and malformed UTF-8, are '?'.
+  const int question =
+      lcdn::cfa635::LineWidth("?", font, Region::kJapan, kLargeText);
+  assert(question == 19);
+  assert(lcdn::cfa635::LineWidth("\U0001F3B5\xFF", font, Region::kJapan,
+                                 kLargeText) == 2 * question);
+  lcdn::cfa635::Frame replaced;
+  lcdn::cfa635::Frame expected;
+  lcdn::cfa635::DrawLine(replaced, 0, 0, "\U0001F3B5", font, Region::kJapan,
+                         kLargeText);
+  lcdn::cfa635::DrawLine(expected, 0, 0, "?", font, Region::kJapan, kLargeText);
+  assert(replaced == expected && !(replaced == lcdn::cfa635::Frame{}));
+
+  // The middle dot is in Big5, so Taiwan's is its CJK font's, full width;
+  // Japan's set has its own (U+30FB), so there it's Noto Sans Mono's.
+  assert(lcdn::cfa635::LineWidth("\u00B7", font, Region::kTaiwan, kSmallText) ==
+         16);
+  assert(lcdn::cfa635::LineWidth("\u00B7", font, Region::kJapan, kSmallText) ==
+         10);
+  // Cut off at the frame's edge.
+  lcdn::cfa635::Frame edge;
+  assert(lcdn::cfa635::DrawLine(edge, 230, 50, "\u4E2D\u4E2D", font,
+                                Region::kChina, kLargeText) == 64);
+}
+
+void TestLoadRefusesDamage(const std::vector<uint8_t>& file) {
+  const auto load = [](std::vector<uint8_t> bytes) {
+    return CjkFont::Load(bytes).has_value();
+  };
+  assert(load(file));
+  assert(!load({}));
+  std::vector<uint8_t> bytes = file;
+  bytes[0] = 'X';  // the magic
+  assert(!load(bytes));
+  // Cut short in the pools, in the entries, or one byte too long.
+  assert(!load({file.begin(), file.begin() + 100}));
+  assert(!load({file.begin(), file.end() - 8}));
+  bytes = file;
+  bytes.push_back(0);
+  assert(!load(bytes));
+  // More bitmaps than there are: the pools run past the end.
+  bytes = file;
+  bytes[11] = 0x7F;
+  assert(!load(bytes));
+  // A width wider than the bitmap: the first small one, after the pools.
+  const size_t small_count =
+      static_cast<size_t>(file[8]) | (static_cast<size_t>(file[9]) << 8U);
+  const size_t large_count =
+      static_cast<size_t>(file[12]) | (static_cast<size_t>(file[13]) << 8U);
+  const size_t widths = 32 + (small_count * 32) + (large_count * 128);
+  bytes = file;
+  bytes[widths] = 17;
+  assert(!load(bytes));
+  bytes = file;
+  bytes[widths + small_count] = 33;
+  assert(!load(bytes));
+  // Japan's (the last region's) code points out of order, or a bitmap out
+  // of range.
+  const size_t japan =
+      static_cast<size_t>(file[28]) | (static_cast<size_t>(file[29]) << 8U);
+  const size_t entries = file.size() - (8 * japan);
+  bytes = file;
+  bytes[entries + 8] = 0;
+  bytes[entries + 9] = 0;
+  bytes[entries + 10] = 0;
+  assert(!load(bytes));
+  bytes = file;
+  bytes[entries + 5] = 0xFF;
+  assert(!load(bytes));
+  bytes = file;
+  bytes[entries + 7] = 0xFF;
+  assert(!load(bytes));
+}
+
+}  // namespace
+
+int main() {
+  const std::vector<uint8_t> file = ReadFontFile();
+  const std::optional<CjkFont> font = CjkFont::Load(file);
+  assert(font);
+  TestFind(*font);
+  TestDrawLine(*font);
+  TestLoadRefusesDamage(file);
+  return 0;
+}
