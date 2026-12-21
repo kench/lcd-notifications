@@ -7,7 +7,7 @@ OBS Studio, and to control both from the keypad.
 
 ## Status
 
-Version 0.2.0 shows what's playing and the state of OBS Studio:
+Version 0.3.0 shows what's playing and the state of OBS Studio:
 
 - **Now Playing:** title, artist, album and time from whatever player
   Windows knows of (Spotify, a browser, VLC...), with play/pause and
@@ -16,6 +16,10 @@ Version 0.2.0 shows what's playing and the state of OBS Studio:
   starting or ending either from the keypad (with Enter to confirm).
 - **Characters:** accented letters and symbols in the display's own
   character set (see below).
+- **Chinese and Japanese (CFA835):** Now Playing is drawn as pixels, with
+  a large title over artist and album, in Hong Kong's, Taiwan's, simplified
+  or Japanese forms (**Chinese characters** in the tray menu), and long
+  text shown a page at a time.
 - **Installer:** per user, no administrator prompt, and **Start at
   sign-in** in the tray menu.
 - It finds the display by its USB hardware ID (no other serial port is
