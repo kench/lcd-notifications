@@ -100,7 +100,9 @@ def region_characters(codec, lead, trail):
                 text = bytes([first, second]).decode(codec)
             except UnicodeDecodeError:
                 continue
-            if len(text) == 1 and text.isprintable():
+            # The ideographic space (U+3000) isn't printable to Python, but
+            # it's in every set and in titles.
+            if len(text) == 1 and (text.isprintable() or text == "\u3000"):
                 found.add(ord(text))
     return found
 

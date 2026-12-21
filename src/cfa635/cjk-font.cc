@@ -183,6 +183,24 @@ int LineWidth(std::string_view text, const CjkFont& font, Region region,
   return Layout(text, font, region, size, [](int, const Glyph&) {});
 }
 
+namespace {
+
+constexpr std::string_view kIdeographicSpace = "\u3000";
+
+bool IsSpace(char32_t c) { return c == U' ' || c == U'\u3000'; }
+
+// The length of the space (ASCII or ideographic) at text[at], or 0.
+size_t SpaceAt(std::string_view text, size_t at) {
+  if (at < text.size() && text[at] == ' ') {
+    return 1;
+  }
+  return text.substr(at).starts_with(kIdeographicSpace)
+             ? kIdeographicSpace.size()
+             : 0;
+}
+
+}  // namespace
+
 std::vector<std::string> SplitLine(std::string_view text, const CjkFont& font,
                                    Region region, int size, int width) {
   // Text that fits is unchanged, spaces and all.
@@ -192,8 +210,14 @@ std::vector<std::string> SplitLine(std::string_view text, const CjkFont& font,
   std::vector<std::string> pieces;
   const auto finish = [&](size_t begin, size_t end) {
     std::string_view piece = text.substr(begin, end - begin);
-    while (!piece.empty() && piece.back() == ' ') {
-      piece.remove_suffix(1);
+    while (true) {
+      if (piece.ends_with(' ')) {
+        piece.remove_suffix(1);
+      } else if (piece.ends_with(kIdeographicSpace)) {
+        piece.remove_suffix(kIdeographicSpace.size());
+      } else {
+        break;
+      }
     }
     if (!piece.empty()) {
       pieces.emplace_back(piece);
@@ -207,7 +231,7 @@ std::vector<std::string> SplitLine(std::string_view text, const CjkFont& font,
     const size_t begin = i;
     const std::optional<char32_t> code_point = DecodeUtf8(text, &i);
     const char32_t c = code_point.value_or(U'?');
-    if (begin == start && c == U' ') {
+    if (begin == start && IsSpace(c)) {
       start = i;  // No piece starts with a space.
       continue;
     }
@@ -218,8 +242,8 @@ std::vector<std::string> SplitLine(std::string_view text, const CjkFont& font,
       const size_t end = space > start ? space : begin;
       finish(start, end);
       start = end;
-      while (start < begin && text[start] == ' ') {
-        ++start;
+      while (start < begin && SpaceAt(text, start) > 0) {
+        start += SpaceAt(text, start);
       }
       used = LineWidth(text.substr(start, begin - start), font, region, size);
       space = 0;
@@ -230,7 +254,7 @@ std::vector<std::string> SplitLine(std::string_view text, const CjkFont& font,
       }
     }
     used += advance;
-    if (c == U' ') {
+    if (IsSpace(c)) {
       space = i;
     }
   }

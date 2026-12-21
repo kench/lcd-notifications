@@ -64,9 +64,9 @@ int LineWidth(std::string_view text, const CjkFont& font, Region region,
               int size);
 
 // `text` (UTF-8) in pieces that DrawLine() draws at most `width` px wide, to
-// show one after another: each ends after a space where one fits (spaces
-// where it breaks are dropped), or else between characters. Text that fits
-// is one piece, and so is empty text.
+// show one after another: each ends after a space (ASCII or ideographic)
+// where one fits (spaces where it breaks are dropped), or else between
+// characters. Text that fits is one piece, and so is empty text.
 std::vector<std::string> SplitLine(std::string_view text, const CjkFont& font,
                                    Region region, int size, int width);
 
