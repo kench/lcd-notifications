@@ -76,6 +76,27 @@ void TestDrawText() {
   assert(off == Frame{});
 }
 
+void TestDrawTextAt() {
+  // Off the grid: the same dots, moved, and cut off at the frame's edges.
+  Frame on_grid;
+  lcdn::cfa635::DrawText(on_grid, 0, 3, "HB");
+  Frame moved;
+  lcdn::cfa635::DrawTextAt(moved, 3, 50, "HB");
+  for (int y = 48; y < 62; ++y) {
+    for (int x = 0; x < 24; ++x) {
+      assert(At(moved, x + 3, y + 2) == At(on_grid, x, y));
+    }
+  }
+  for (int x = 0; x < 3; ++x) {
+    assert(At(moved, x, 55) == kPaper);
+  }
+  Frame clipped;
+  lcdn::cfa635::DrawTextAt(clipped, -8, 60, "HHHHHHHHHHHHHHHHHHHHHHHH");
+  lcdn::cfa635::DrawTextAt(clipped, 300, 0, "H");
+  // The first H's right stroke, then the gap after it.
+  assert(At(clipped, 0, 63) == kInk && At(clipped, 2, 63) == kPaper);
+}
+
 void TestDrawBits() {
   Frame frame;
   // 9 wide: two bytes a row.
@@ -132,6 +153,7 @@ void TestWholeFrameAndChanges() {
 
 int main() {
   TestDrawText();
+  TestDrawTextAt();
   TestDrawBits();
   TestWholeFrameAndChanges();
   return 0;

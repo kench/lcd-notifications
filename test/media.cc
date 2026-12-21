@@ -1,17 +1,33 @@
 #undef NDEBUG
 #include <cassert>
 #include <chrono>
+#include <cstddef>
+#include <cstdint>
 #include <optional>
 #include <string>
+#include <vector>
 
+#include "cfa635/charset.h"
+#include "cfa635/cjk-font.h"
+#include "cfa635/frame.h"
+#include "cfa635/graphics.h"
 #include "cfa635/packet.h"
+#include "font-file.h"
 #include "media-panel.h"
 #include "media/now-playing.h"
 
 using lcdn::Marquee;
 using lcdn::MediaPanel;
+using lcdn::PixelMarquee;
+using lcdn::cfa635::CjkFont;
+using lcdn::cfa635::Frame;
 using lcdn::cfa635::Key;
 using lcdn::cfa635::KeyEvent;
+using lcdn::cfa635::kFrameWidth;
+using lcdn::cfa635::kInk;
+using lcdn::cfa635::kLargeText;
+using lcdn::cfa635::kSmallText;
+using lcdn::cfa635::Region;
 using lcdn::media::Command;
 using lcdn::media::FormatTime;
 using lcdn::media::MediaSummary;
@@ -112,6 +128,21 @@ void TestMarquee() {
   assert(Marquee(text, 8, milliseconds{-500}) == "01234567");
 }
 
+void TestPixelMarquee() {
+  // Text that fits doesn't move.
+  assert(PixelMarquee(240, 240, seconds{100}) == 0);
+  // 300 px in 240: held, then 40 px a second, until it's gone round once
+  // (300 px and the 32 px gap: 8.3 seconds).
+  assert(PixelMarquee(300, 240, milliseconds{0}) == 0);
+  assert(PixelMarquee(300, 240, milliseconds{1999}) == 0);
+  assert(PixelMarquee(300, 240, milliseconds{2250}) == 10);
+  assert(PixelMarquee(300, 240, milliseconds{2000 + 8299}) == 331);
+  assert(PixelMarquee(300, 240, milliseconds{2000 + 8300}) == 0);
+  assert(PixelMarquee(300, 240, milliseconds{2000 + 8300 + 2250}) == 10);
+  // Time before the start counts as the start.
+  assert(PixelMarquee(300, 240, milliseconds{-500}) == 0);
+}
+
 void TestRender() {
   MediaPanel panel;
   auto rows = panel.Render(std::nullopt, kStart);
@@ -192,6 +223,104 @@ void TestKeys() {
   assert(!MediaPanel::OnKey(press(Key::kDown), limited));
 }
 
+bool BandIsBlank(const Frame& frame, int top, int bottom) {
+  for (int y = top; y < bottom; ++y) {
+    for (int x = 0; x < kFrameWidth; ++x) {
+      if (frame.pixels[(static_cast<size_t>(y) * kFrameWidth) +
+                       static_cast<size_t>(x)] == kInk) {
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
+void TestDraw(const CjkFont& font) {
+  MediaPanel panel;
+  Frame expected;
+  lcdn::cfa635::DrawText(expected, 0, 0, "Nothing playing");
+  assert(panel.Draw(std::nullopt, kStart, font, Region::kHongKong) == expected);
+
+  // The title at 32 px, artist and album at 16 px, and the status row in the
+  // display's font, 2 px lower than in text mode.
+  NowPlaying song = Song();
+  song.title = "\u8AAA\u597D\u7684\u5E78\u798F\u5462";  // 說好的幸福呢
+  song.artist = "\u5468\u6770\u502B";                   // 周杰倫
+  song.album = "\u9B54\u6770\u5EA7";                    // 魔杰座
+  const std::string line = song.artist + " \u00B7 " + song.album;
+  expected = Frame{};
+  lcdn::cfa635::DrawLine(expected, 0, 0, song.title, font, Region::kTaiwan,
+                         kLargeText);
+  lcdn::cfa635::DrawLine(expected, 0, 32, line, font, Region::kTaiwan,
+                         kSmallText);
+  lcdn::cfa635::DrawTextAt(expected, 0, MediaPanel::kStatusTop,
+                           "\x10 Spotify  1:23/3:45");
+  Frame drawn = panel.Draw(song, kStart, font, Region::kTaiwan);
+  assert(drawn == expected);
+  assert(MediaPanel::kStatusTop == 50);
+  // Clear of the line above.
+  assert(BandIsBlank(drawn, 48, 50));
+  assert(!BandIsBlank(drawn, 50, 52));
+  // The region picks the forms: Taiwan's and China's differ.
+  assert(panel.Draw(song, kStart, font, Region::kChina) != drawn);
+
+  // No album: no separator.
+  song.album.clear();
+  expected = Frame{};
+  lcdn::cfa635::DrawLine(expected, 0, 0, song.title, font, Region::kTaiwan,
+                         kLargeText);
+  lcdn::cfa635::DrawLine(expected, 0, 32, song.artist, font, Region::kTaiwan,
+                         kSmallText);
+  lcdn::cfa635::DrawTextAt(expected, 0, MediaPanel::kStatusTop,
+                           lcdn::cfa635::ToCgrom("\u25B6 Spotify  1:23/3:45"));
+  assert(panel.Draw(song, kStart, font, Region::kTaiwan) == expected);
+}
+
+void TestDrawScrolls(const CjkFont& font) {
+  MediaPanel panel;
+  NowPlaying song = Song();
+  // Latin is 10 px at 16 px: 30 characters are 300 px, too wide.
+  const std::string line = "Beyonc\xC3\xA9 \u00B7 I Am... Sasha Fierce";
+  const int width =
+      lcdn::cfa635::LineWidth(line, font, Region::kJapan, kSmallText);
+  assert(width > kFrameWidth);
+  const auto expect = [&](int offset, int position_s) {
+    Frame frame;
+    lcdn::cfa635::DrawLine(frame, 0, 0, "Halo", font, Region::kJapan,
+                           kLargeText);
+    lcdn::cfa635::DrawLine(frame, -offset, 32, line, font, Region::kJapan,
+                           kSmallText);
+    lcdn::cfa635::DrawLine(frame, -offset + width + 32, 32, line, font,
+                           Region::kJapan, kSmallText);
+    lcdn::cfa635::DrawTextAt(frame, 0, MediaPanel::kStatusTop,
+                             "\x10 Spotify  " +
+                                 lcdn::media::FormatTime(seconds{position_s}) +
+                                 "/3:45");
+    return frame;
+  };
+  assert(panel.Draw(song, kStart, font, Region::kJapan) == expect(0, 83));
+  assert(panel.Draw(song, kStart + milliseconds{2500}, font, Region::kJapan) ==
+         expect(20, 85));
+  // Round to where the copy after the gap is where it started.
+  const auto lap = milliseconds{2000 + ((width + 32) * 1000 / 40) - 25};
+  assert(panel.Draw(song, kStart + lap, font, Region::kJapan) ==
+         expect(width + 31, 83 + static_cast<int>(lap.count() / 1000)));
+  // A new track starts again.
+  song.title = "Single Ladies";
+  song.position = milliseconds{83'000};
+  song.as_of = kStart + seconds{20};
+  // The line back at its start (the title is another).
+  const Frame frame =
+      panel.Draw(song, kStart + seconds{20}, font, Region::kJapan);
+  const Frame fresh = expect(0, 83);
+  const auto line_band = [](const Frame& f) {
+    constexpr std::ptrdiff_t kRow = kFrameWidth;
+    return std::vector<uint8_t>(f.pixels.begin() + (32 * kRow),
+                                f.pixels.begin() + (48 * kRow));
+  };
+  assert(line_band(frame) == line_band(fresh));
+}
+
 }  // namespace
 
 int main() {
@@ -202,5 +331,11 @@ int main() {
   TestRender();
   TestScrollRestartsOnNewTrack();
   TestKeys();
+  TestPixelMarquee();
+  const std::vector<uint8_t> file = ReadFontFile();
+  const std::optional<CjkFont> font = CjkFont::Load(file);
+  assert(font);
+  TestDraw(*font);
+  TestDrawScrolls(*font);
   return 0;
 }
