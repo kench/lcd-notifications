@@ -249,6 +249,21 @@ void TestDraw(const CjkFont& font) {
   // The region picks the forms: Taiwan's and China's differ.
   assert(panel.Draw(song, kStart, font, Region::kChina) != drawn);
 
+  // Kana make it Japanese: Japan's forms, whatever the Chinese setting.
+  NowPlaying japanese = song;
+  japanese.title = "\u6771\u4EAC\u4E8B\u5909";   // 東京事変
+  japanese.artist = "\u6771\u4EAC\u4E8B\u5909";  // 東京事変
+  japanese.album = "\u30B9\u30DD\u30FC\u30C4";   // スポーツ
+  MediaPanel japan_panel;
+  const Frame as_japanese =
+      japan_panel.Draw(japanese, kStart, font, Region::kJapan);
+  assert(japan_panel.Draw(japanese, kStart, font, Region::kTaiwan) ==
+         as_japanese);
+  // Without kana it's Chinese: 東京事変 alone takes Taiwan's forms.
+  japanese.album.clear();
+  assert(japan_panel.Draw(japanese, kStart, font, Region::kTaiwan) !=
+         japan_panel.Draw(japanese, kStart, font, Region::kJapan));
+
   // No album: no separator.
   song.album.clear();
   expected = Frame{};

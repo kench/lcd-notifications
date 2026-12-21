@@ -134,7 +134,7 @@ std::array<std::string, cfa635::kRows> MediaPanel::Render(
 cfa635::Frame MediaPanel::Draw(const std::optional<NowPlaying>& playing,
                                Clock::time_point now,
                                const cfa635::CjkFont& font,
-                               cfa635::Region region) {
+                               cfa635::Region chinese) {
   const Clock::duration showing = Showing(playing, now);
   cfa635::Frame frame;
   if (!playing) {
@@ -146,6 +146,10 @@ cfa635::Frame MediaPanel::Draw(const std::optional<NowPlaying>& playing,
     line += " \u00B7 ";  // ·
   }
   line += playing->album;
+  const cfa635::Region region =
+      cfa635::HasKana(playing->title) || cfa635::HasKana(line)
+          ? cfa635::Region::kJapan
+          : chinese;
   DrawPaged(frame, 0, playing->title, font, region, cfa635::kLargeText,
             showing);
   DrawPaged(frame, cfa635::kLargeText, line, font, region, cfa635::kSmallText,

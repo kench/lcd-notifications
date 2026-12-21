@@ -38,11 +38,18 @@ uint16_t ReadU16(std::span<const uint8_t> bytes, size_t at) {
                                (static_cast<unsigned>(bytes[at + 1]) << 8U));
 }
 
-// The glyph for `code_point`, or '?' if the font lacks it.
+// The glyph for `code_point` in `region`'s forms, or another region's if
+// its set lacks it, or '?' if none has it.
 std::optional<Glyph> FindOrReplace(const CjkFont& font, Region region,
                                    char32_t code_point, int size) {
   if (std::optional<Glyph> glyph = font.Find(region, code_point, size)) {
     return glyph;
+  }
+  for (const Region other :
+       {Region::kHongKong, Region::kTaiwan, Region::kChina, Region::kJapan}) {
+    if (std::optional<Glyph> glyph = font.Find(other, code_point, size)) {
+      return glyph;
+    }
   }
   return font.Find(region, U'?', size);
 }
@@ -154,6 +161,21 @@ std::optional<Glyph> CjkFont::Find(Region region, char32_t code_point,
     }
   }
   return std::nullopt;
+}
+
+bool HasKana(std::string_view text) {
+  size_t i = 0;
+  while (i < text.size()) {
+    const char32_t c = DecodeUtf8(text, &i).value_or(U'?');
+    // Hiragana and katakana (not the marks they share with CJK, U+3099-309C
+    // and U+30FC, which Chinese text doesn't use either), their small
+    // phonetic extensions, and half-width katakana.
+    if ((c >= 0x3041 && c <= 0x3096) || (c >= 0x30A1 && c <= 0x30FA) ||
+        (c >= 0x31F0 && c <= 0x31FF) || (c >= 0xFF66 && c <= 0xFF9D)) {
+      return true;
+    }
+  }
+  return false;
 }
 
 int LineWidth(std::string_view text, const CjkFont& font, Region region,

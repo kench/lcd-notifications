@@ -38,8 +38,9 @@ its driver itself.
    choose **More info**, then **Run anyway**.
 2. It runs in the notification area (by the clock; it may be under the
    **^** arrow). Right-click the icon for the menu (what's playing, OBS's
-   state, **Start at sign-in**, **OBS connection...**, the **Character
-   test** and **Graphics test**, and **Quit**).
+   state, **Start at sign-in**, **OBS connection...**, **Chinese
+   characters**, the **Character test** and **Graphics test**, and
+   **Quit**).
 3. To uninstall: **Settings → Apps → Installed apps → LCD Notifications**.
    Your settings stay, in `HKEY_CURRENT_USER\Software\LcdNotifications`
    and, for the OBS password, Credential Manager (`LcdNotifications:OBS`).
@@ -84,9 +85,15 @@ Text too long for its line shows a screen-wide piece at a time, 3 seconds
 each, breaking between words where it can: the display smears text that
 moves, so it doesn't scroll.
 
-Characters take Hong Kong's forms for now (its set also has Taiwan's
-characters and Japanese kana); a setting for the region's forms comes next,
-and simplified characters show as `?` until then.
+Chinese characters are drawn differently in Hong Kong, Taiwan and mainland
+China. **Chinese characters** in the tray menu picks whose forms to use:
+**Hong Kong**, **Taiwan** or **Simplified**, or **Automatic**, which follows
+Windows' region (Settings > Time & language > Language & region): Taiwan's
+forms in Taiwan, simplified in mainland China, Singapore and Malaysia, Hong
+Kong's elsewhere. A track with kana (hiragana or katakana) is Japanese and
+takes Japan's forms, as does everything in Automatic with the region set to
+Japan. A character a set lacks comes from another's, so simplified
+characters still show with Hong Kong's forms, and the other way round.
 
 A CFA635 has no graphics, so there it's four rows of text, in the display's
 own character set (see [Characters](#characters)):
