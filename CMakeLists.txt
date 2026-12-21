@@ -10,7 +10,7 @@ set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 
 # The only place to change the version. A release tag must be v<VERSION>
 # (.github/workflows/release.yml checks it).
-project(LcdNotifications VERSION 0.1.0 LANGUAGES CXX)
+project(LcdNotifications VERSION 0.2.0 LANGUAGES CXX)
 
 # Google C++ style targets C++20 (see CONTRIBUTING.md).
 set(CMAKE_CXX_STANDARD 20)

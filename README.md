@@ -7,16 +7,22 @@ OBS Studio, and to control both from the keypad.
 
 ## Status
 
-Version 0.1.0 connects to the display and shows that the app is running:
+Version 0.2.0 shows what's playing and the state of OBS Studio:
 
+- **Now Playing:** title, artist, album and time from whatever player
+  Windows knows of (Spotify, a browser, VLC...), with play/pause and
+  next/previous track from the keypad.
+- **OBS Studio:** stream and recording state on the display and LEDs, and
+  starting or ending either from the keypad (with Enter to confirm).
+- **Characters:** accented letters and symbols in the display's own
+  character set (see below).
+- **Installer:** per user, no administrator prompt, and **Start at
+  sign-in** in the tray menu.
 - It finds the display by its USB hardware ID (no other serial port is
-  opened), checks it answers as a CFA635 or CFA835, and shows "LCD
-  Notifications", the version and "Ready", with the top LED green.
-- It finds the display again after an unplug or sleep. The tray icon's
-  tooltip and menu say which COM port it's on, or that it's still looking.
-- On Quit the display shows "Not running" and the LED goes off.
+  opened), checks it answers as a CFA635 or CFA835, and finds it again after
+  an unplug or sleep.
 
-Your own messages and OBS Studio come next (see the roadmap).
+Your own messages come next (see the roadmap).
 
 ## Running it
 
