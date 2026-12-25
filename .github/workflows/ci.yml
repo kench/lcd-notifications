@@ -203,7 +203,8 @@ jobs:
 
   # The app built and tested natively on ARM64. The installer and releases are
   # still x64 only (an x64 build runs under emulation on Windows on Arm).
-  # windows-11-arm has Visual Studio 2022, not 2026: see ci-windows-arm64.
+  # windows-11-arm is a partner image and can't be pinned; ci-windows-arm64's
+  # generator must match its Visual Studio (2026 now).
   windows-arm64:
     name: Windows ARM64 (app and tests)
     runs-on: windows-11-arm
