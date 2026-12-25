@@ -224,10 +224,13 @@ On macOS and Linux this builds and tests the portable core only.
 ## Releases
 
 Pushing a tag `v<version>` (the version in `CMakeLists.txt`'s `project()`)
-on `main` publishes a GitHub release with, for x64 and ARM64 each,
+on `main` builds and tests a release and puts it on a draft. The owner signs
+it on Windows with `tools/sign-release.sh` and publishes it
+([docs/signing.md](docs/signing.md)). The release has, for x64 and ARM64 each,
 `lcd-notifications-<version>-windows-<arch>.zip` (one statically linked
 `.exe`, this README, the license and the third-party notices) and
-`lcd-notifications-<version>-windows-<arch>-setup.exe`, plus `SHA256SUMS`.
+`lcd-notifications-<version>-windows-<arch>-setup.exe`, all signed, plus
+`SHA256SUMS`.
 To try a release first, run the Release workflow by hand (**Actions →
 Release → Run workflow**): it builds and tests the same files from that
 branch as the run's artifacts, and publishes nothing.
