@@ -1,7 +1,8 @@
 # Publishes a release when a version tag (v<version in CMakeLists.txt's project()>, for
-# example v0.1.0) is pushed: a zip for Windows x64 holding lcd-notifications.exe (statically
-# linked, no installer), the README, the license and THIRD-PARTY-NOTICES.txt, plus SHA256SUMS,
-# on the GitHub release.
+# example v0.1.0) is pushed: for Windows x64 and ARM64 each, a zip holding
+# lcd-notifications.exe (statically linked), the README, the license and
+# THIRD-PARTY-NOTICES.txt, and an installer from the same files; plus SHA256SUMS, on the
+# GitHub release.
 name: Release
 
 on:
@@ -43,14 +44,27 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
   build:
-    name: Build Windows x64
+    name: Build Windows ${{ matrix.arch }}
     needs: check
-    runs-on: windows-2025-vs2026
+    strategy:
+      matrix:
+        include:
+          # cache is the CI job whose vcpkg binaries this reads (ci.yml).
+          - arch: x64
+            runner: windows-2025-vs2026
+            preset: ci-windows
+            cache: windows
+          - arch: arm64
+            runner: windows-11-arm
+            preset: ci-windows-arm64
+            cache: windows-arm64
+    runs-on: ${{ matrix.runner }}
     defaults:
       run:
         shell: bash
     env:
       VERSION: ${{ needs.check.outputs.version }}
+      ARCH: ${{ matrix.arch }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -69,11 +83,10 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           path: .vcpkg-cache
-          key: vcpkg-windows-${{ hashFiles('vcpkg.json') }}
-          restore-keys: vcpkg-windows-
+          key: vcpkg-${{ matrix.cache }}-${{ hashFiles('vcpkg.json') }}
 
       - name: Configure
-        run: cmake --preset=ci-windows
+        run: cmake --preset=${{ matrix.preset }}
 
       - name: Build
         run: cmake --build build --config Release
@@ -88,10 +101,10 @@ jobs:
 
       - name: Package
         run: |
-          name="lcd-notifications-$VERSION-windows-x64"
+          name="lcd-notifications-$VERSION-windows-$ARCH"
           mkdir "$name"
           cp build/Release/lcd-notifications.exe README.md LICENSE "$name/"
-          .github/scripts/third-party-notices.sh build/vcpkg_installed/x64-windows-static \
+          .github/scripts/third-party-notices.sh "build/vcpkg_installed/$ARCH-windows-static" \
             > "$name/THIRD-PARTY-NOTICES.txt"
           7z a -tzip -bso0 "$name.zip" "$name"
 
@@ -101,16 +114,16 @@ jobs:
       # From the same files as the zip.
       - name: Build the installer
         run: |
-          name="lcd-notifications-$VERSION-windows-x64"
-          .github/scripts/build-installer.sh "$VERSION" "$name" "$name-setup.exe"
+          name="lcd-notifications-$VERSION-windows-$ARCH"
+          .github/scripts/build-installer.sh "$VERSION" "$name" "$name-setup.exe" "$ARCH"
 
       - name: Test the installer
-        run: .github/scripts/test-installer.sh "./lcd-notifications-$VERSION-windows-x64-setup.exe" "$VERSION"
+        run: .github/scripts/test-installer.sh "./lcd-notifications-$VERSION-windows-$ARCH-setup.exe" "$VERSION"
 
       - name: Upload
         uses: actions/upload-artifact@v7
         with:
-          name: lcd-notifications-windows-x64
+          name: lcd-notifications-windows-${{ matrix.arch }}
           path: |
             lcd-notifications-*.zip
             lcd-notifications-*-setup.exe

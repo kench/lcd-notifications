@@ -201,8 +201,7 @@ jobs:
             lcd-notifications-*-setup.exe
           if-no-files-found: error
 
-  # The app built and tested natively on ARM64. The installer and releases are
-  # still x64 only (an x64 build runs under emulation on Windows on Arm).
+  # The app and its installer, built and tested natively on ARM64.
   # windows-11-arm is a partner image and can't be pinned; ci-windows-arm64's
   # generator must match its Visual Studio (2026 now).
   windows-arm64:
@@ -252,9 +251,29 @@ jobs:
           header=$(od -An -tx1 -j "$pe" -N 6 "$exe" | tr -d ' \n')
           test "$header" = "5045000064aa" || { echo "::error::not ARM64: $header"; exit 1; }
 
+      - name: Install NSIS
+        run: choco install nsis --version "$NSIS_VERSION" --no-progress -y
+
+      - name: Build the installer
+        run: |
+          version=$(sed -n 's/^project(LcdNotifications VERSION \([0-9.]*\) .*/\1/p' CMakeLists.txt)
+          mkdir stage
+          cp build/Release/lcd-notifications.exe README.md LICENSE stage/
+          .github/scripts/third-party-notices.sh build/vcpkg_installed/arm64-windows-static \
+            > stage/THIRD-PARTY-NOTICES.txt
+          .github/scripts/build-installer.sh "$version" stage \
+            "lcd-notifications-$version-windows-arm64-setup.exe" arm64
+
+      - name: Test the installer
+        run: |
+          version=$(sed -n 's/^project(LcdNotifications VERSION \([0-9.]*\) .*/\1/p' CMakeLists.txt)
+          .github/scripts/test-installer.sh "./lcd-notifications-$version-windows-arm64-setup.exe" "$version"
+
       - name: Upload the app
         uses: actions/upload-artifact@v7
         with:
           name: lcd-notifications-windows-arm64
-          path: build/Release/lcd-notifications.exe
+          path: |
+            build/Release/lcd-notifications.exe
+            lcd-notifications-*-setup.exe
           if-no-files-found: error

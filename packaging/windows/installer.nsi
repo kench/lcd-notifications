@@ -5,10 +5,12 @@
 ; upgrades it. Settings (registry, Credential Manager) are left alone, and kept
 ; on uninstall.
 ;
-;   makensis /DVERSION=0.2.0 /DSTAGE=<folder> /DOUTFILE=<setup.exe> installer.nsi
+;   makensis /DVERSION=0.2.0 /DSTAGE=<folder> [/DARCH=arm64] [/DOUTFILE=<setup.exe>] installer.nsi
 ;
 ; STAGE holds lcd-notifications.exe, README.md, LICENSE and
-; THIRD-PARTY-NOTICES.txt, as the release zip does.
+; THIRD-PARTY-NOTICES.txt, as the release zip does. ARCH is the app's: x64
+; (the default; it also runs on Windows on Arm, emulated) or arm64 (Windows
+; on Arm only). Both install to the same place, so one replaces the other.
 
 Unicode true
 ManifestDPIAware true
@@ -21,8 +23,16 @@ RequestExecutionLevel user
 !ifndef STAGE
   !error "Pass /DSTAGE=<folder with the files to install>"
 !endif
+!ifndef ARCH
+  !define ARCH "x64"
+!endif
+!if "${ARCH}" != "x64"
+  !if "${ARCH}" != "arm64"
+    !error "ARCH must be x64 or arm64, not ${ARCH}"
+  !endif
+!endif
 !ifndef OUTFILE
-  !define OUTFILE "lcd-notifications-${VERSION}-windows-x64-setup.exe"
+  !define OUTFILE "lcd-notifications-${VERSION}-windows-${ARCH}-setup.exe"
 !endif
 
 !define APP_NAME "LCD Notifications"
@@ -51,7 +61,7 @@ VIProductVersion "${VERSION}.0"
 VIAddVersionKey "ProductName" "${APP_NAME}"
 VIAddVersionKey "ProductVersion" "${VERSION}"
 VIAddVersionKey "FileVersion" "${VERSION}"
-VIAddVersionKey "FileDescription" "${APP_NAME} ${VERSION} setup"
+VIAddVersionKey "FileDescription" "${APP_NAME} ${VERSION} setup (${ARCH})"
 VIAddVersionKey "LegalCopyright" "Apache License 2.0"
 
 !define MUI_ICON "..\..\resources\icon\app.ico"
@@ -106,10 +116,17 @@ VIAddVersionKey "LegalCopyright" "Apache License 2.0"
 !insertmacro DEFINE_CLOSE_APP "un."
 
 Function .onInit
+!if "${ARCH}" == "arm64"
+  ${IfNot} ${IsNativeARM64}
+    MessageBox MB_OK|MB_ICONSTOP "This is ${APP_NAME} for Windows on Arm. On other PCs, use the x64 setup." /SD IDOK
+    Abort
+  ${EndIf}
+!else
   ${IfNot} ${RunningX64}
     MessageBox MB_OK|MB_ICONSTOP "${APP_NAME} needs 64-bit Windows." /SD IDOK
     Abort
   ${EndIf}
+!endif
   ${IfNot} ${AtLeastWin10}
     MessageBox MB_OK|MB_ICONSTOP "${APP_NAME} needs Windows 10 or later." /SD IDOK
     Abort
