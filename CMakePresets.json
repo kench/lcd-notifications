@@ -38,6 +38,16 @@
       "cacheVariables": {
         "LCDN_WARNINGS_AS_ERRORS": "ON"
       }
+    },
+    {
+      "name": "ci-windows-arm64",
+      "description": "GitHub Actions Windows on Arm: Visual Studio 2026, ARM64, static (arm64-windows-static), warnings as errors.",
+      "inherits": "vcpkg",
+      "generator": "Visual Studio 18 2026",
+      "architecture": "ARM64",
+      "cacheVariables": {
+        "LCDN_WARNINGS_AS_ERRORS": "ON"
+      }
     }
   ]
 }

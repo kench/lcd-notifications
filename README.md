@@ -214,6 +214,9 @@ cmake --build build --config Release
 ctest --test-dir build -C Release --output-on-failure
 ```
 
+On Windows on Arm, `--preset=ci-windows-arm64` builds for ARM64 instead; CI builds and tests both. Releases are x64 only, which
+runs under emulation on Arm.
+
 On macOS and Linux this builds and tests the portable core only.
 
 ## Releases
