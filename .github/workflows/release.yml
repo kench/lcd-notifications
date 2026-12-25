@@ -3,11 +3,16 @@
 # lcd-notifications.exe (statically linked), the README, the license and
 # THIRD-PARTY-NOTICES.txt, and an installer from the same files; plus SHA256SUMS, on the
 # GitHub release.
+#
+# Run by hand (Actions > Release > Run workflow, or `gh workflow run release.yml --ref
+# <branch>`), it's a dry run: it builds, tests and packages both architectures from that
+# branch and keeps them as the run's artifacts, but checks no tag and publishes nothing.
 name: Release
 
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -18,7 +23,7 @@ concurrency:
 
 jobs:
   check:
-    name: Check the tag
+    name: Check the version
     runs-on: ubuntu-26.04
     outputs:
       version: ${{ steps.version.outputs.version }}
@@ -28,10 +33,20 @@ jobs:
         with:
           fetch-depth: 0
 
+      # A dry run (workflow_dispatch) has no tag to check.
       - name: Check the tag matches CMakeLists.txt and is on main
         id: version
         run: |
           version=$(sed -n 's/^project(LcdNotifications VERSION \([0-9.]*\) .*/\1/p' CMakeLists.txt)
+          if [ -z "$version" ]; then
+            echo "::error::no version in CMakeLists.txt's project()"
+            exit 1
+          fi
+          if [ "$GITHUB_EVENT_NAME" != push ]; then
+            echo "Dry run of $version from $GITHUB_REF_NAME: nothing will be published"
+            echo "version=$version" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           if [ "$GITHUB_REF_NAME" != "v$version" ]; then
             echo "::error::tag $GITHUB_REF_NAME doesn't match CMakeLists.txt's version $version"
             exit 1
@@ -132,6 +147,7 @@ jobs:
   release:
     name: Publish the release
     needs: [check, build]
+    if: github.event_name == 'push'
     runs-on: ubuntu-26.04
     permissions:
       contents: write

@@ -228,6 +228,9 @@ on `main` publishes a GitHub release with, for x64 and ARM64 each,
 `lcd-notifications-<version>-windows-<arch>.zip` (one statically linked
 `.exe`, this README, the license and the third-party notices) and
 `lcd-notifications-<version>-windows-<arch>-setup.exe`, plus `SHA256SUMS`.
+To try a release first, run the Release workflow by hand (**Actions →
+Release → Run workflow**): it builds and tests the same files from that
+branch as the run's artifacts, and publishes nothing.
 
 ## License
 
