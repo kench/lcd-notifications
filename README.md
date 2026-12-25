@@ -34,8 +34,8 @@ Needs Windows 10 or 11 (64-bit) and the display on USB; Windows installs
 its driver itself.
 
 1. From the [Releases](https://github.com/kench/lcd-notifications/releases)
-   page, download `lcd-notifications-<version>-windows-x64-setup.exe` and run
-   it. It installs for your account only, with no administrator prompt, into
+   page, download `lcd-notifications-<version>-windows-x64-setup.exe`
+   (`...-windows-arm64-setup.exe` on Windows on Arm) and run it. It installs for your account only, with no administrator prompt, into
    `%LOCALAPPDATA%\Programs\LCD Notifications`, and adds a Start menu
    shortcut. Running a newer one upgrades it, closing the app first.
    The app isn't signed yet, so Windows SmartScreen may stop the installer:
@@ -49,9 +49,11 @@ its driver itself.
    Your settings stay, in `HKEY_CURRENT_USER\Software\LcdNotifications`
    and, for the OBS password, Credential Manager (`LcdNotifications:OBS`).
 
-Without installing: the release's `...-windows-x64.zip` holds the same
-`.exe`; unzip it anywhere and run it. A silent install is
-`lcd-notifications-<version>-windows-x64-setup.exe /S`.
+Without installing: the release's `...-windows-x64.zip` (or
+`...-windows-arm64.zip`) holds the same `.exe`; unzip it anywhere and run it.
+A silent install is `lcd-notifications-<version>-windows-x64-setup.exe /S`.
+The x64 build also runs on Windows on Arm, emulated; installing either one
+replaces the other.
 
 If the tooltip keeps saying "Looking for the display", check Device Manager:
 the display should be under **Ports (COM & LPT)**, and no other program
@@ -214,17 +216,18 @@ cmake --build build --config Release
 ctest --test-dir build -C Release --output-on-failure
 ```
 
-On Windows on Arm, `--preset=ci-windows-arm64` builds for ARM64 instead; CI builds and tests both. Releases are x64 only, which
-runs under emulation on Arm.
+On Windows on Arm, `--preset=ci-windows-arm64` builds for ARM64 instead; CI
+builds and tests both, and their installers.
 
 On macOS and Linux this builds and tests the portable core only.
 
 ## Releases
 
 Pushing a tag `v<version>` (the version in `CMakeLists.txt`'s `project()`)
-on `main` publishes a GitHub release with
-`lcd-notifications-<version>-windows-x64.zip` (one statically linked `.exe`,
-this README, the license and the third-party notices) and `SHA256SUMS`.
+on `main` publishes a GitHub release with, for x64 and ARM64 each,
+`lcd-notifications-<version>-windows-<arch>.zip` (one statically linked
+`.exe`, this README, the license and the third-party notices) and
+`lcd-notifications-<version>-windows-<arch>-setup.exe`, plus `SHA256SUMS`.
 
 ## License
 
