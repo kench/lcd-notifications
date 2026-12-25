@@ -7,7 +7,7 @@ OBS Studio, and to control both from the keypad.
 
 ## Status
 
-Version 0.3.0 shows what's playing and the state of OBS Studio:
+Version 0.4.0 shows what's playing and the state of OBS Studio:
 
 - **Now Playing:** title, artist, album and time from whatever player
   Windows knows of (Spotify, a browser, VLC...), with play/pause and
@@ -21,7 +21,7 @@ Version 0.3.0 shows what's playing and the state of OBS Studio:
   or Japanese forms (**Chinese characters** in the tray menu), and long
   text shown a page at a time.
 - **Installer:** per user, no administrator prompt, and **Start at
-  sign-in** in the tray menu.
+  sign-in** in the tray menu; for x64, and for ARM64 (Windows on Arm).
 - It finds the display by its USB hardware ID (no other serial port is
   opened), checks it answers as a CFA635 or CFA835, and finds it again after
   an unplug or sleep.
