@@ -91,6 +91,69 @@
           "url": "https://openmoji.org/"
         }
       ]
+    },
+    {
+      "type": "data",
+      "bom-ref": "noto-sans-cjk",
+      "name": "noto-sans-cjk",
+      "version": "2.004",
+      "description": "Noto Sans CJK HK, TC, SC and JP Medium: 16 px bitmaps drawn from them, not the fonts, in resources/fonts/noto-cjk.bin",
+      "copyright": "© 2014-2021 Adobe (http://www.adobe.com/), with Reserved Font Name \"Source\"",
+      "licenses": [
+        {
+          "license": {
+            "id": "OFL-1.1"
+          }
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "website",
+          "url": "https://github.com/notofonts/noto-cjk"
+        }
+      ]
+    },
+    {
+      "type": "data",
+      "bom-ref": "noto-sans-mono-cjk",
+      "name": "noto-sans-mono-cjk",
+      "version": "2.004",
+      "description": "Noto Sans Mono CJK HK, TC, SC and JP Bold: 32 px bitmaps drawn from them, not the fonts, in resources/fonts/noto-cjk.bin",
+      "copyright": "© 2014-2021 Adobe (http://www.adobe.com/), with Reserved Font Name \"Source\"",
+      "licenses": [
+        {
+          "license": {
+            "id": "OFL-1.1"
+          }
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "website",
+          "url": "https://github.com/notofonts/noto-cjk"
+        }
+      ]
+    },
+    {
+      "type": "data",
+      "bom-ref": "noto-sans-mono",
+      "name": "noto-sans-mono",
+      "version": "2.015",
+      "description": "Noto Sans Mono Bold: Latin, Greek and Cyrillic bitmaps drawn from it, not the font, in resources/fonts/noto-cjk.bin",
+      "copyright": "Copyright 2022 The Noto Project Authors (https://github.com/notofonts/latin-greek-cyrillic)",
+      "licenses": [
+        {
+          "license": {
+            "id": "OFL-1.1"
+          }
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "website",
+          "url": "https://github.com/notofonts/notofonts.github.io"
+        }
+      ]
     }
   ],
   "dependencies": [
@@ -100,7 +163,10 @@
         "ixwebsocket",
         "nlohmann-json",
         "zlib",
-        "openmoji"
+        "openmoji",
+        "noto-sans-cjk",
+        "noto-sans-mono-cjk",
+        "noto-sans-mono"
       ]
     }
   ]

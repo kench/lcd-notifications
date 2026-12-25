@@ -11,6 +11,7 @@ on:
       - sbom.cdx.json
       - .github/scripts/sbom.sh
       - resources/icon/**
+      - resources/fonts/README.md
       - .github/workflows/sbom.yml
   workflow_dispatch:
 
