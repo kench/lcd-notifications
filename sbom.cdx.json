@@ -7,7 +7,7 @@
       "type": "application",
       "bom-ref": "lcd-notifications",
       "name": "lcd-notifications",
-      "version": "0.3.0",
+      "version": "0.4.0",
       "licenses": [
         {
           "license": {
