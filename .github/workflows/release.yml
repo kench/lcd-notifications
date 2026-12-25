@@ -1,8 +1,13 @@
-# Publishes a release when a version tag (v<version in CMakeLists.txt's project()>, for
-# example v0.1.0) is pushed: for Windows x64 and ARM64 each, a zip holding
-# lcd-notifications.exe (statically linked), the README, the license and
-# THIRD-PARTY-NOTICES.txt, and an installer from the same files; plus SHA256SUMS, on the
-# GitHub release.
+# Prepares a release when a version tag (v<version in CMakeLists.txt's project()>, for
+# example v0.1.0) is pushed: for Windows x64 and ARM64 each, it builds and tests a zip
+# holding lcd-notifications.exe (statically linked), the README, the license and
+# THIRD-PARTY-NOTICES.txt, and an installer from the same files. It attests the zips (who
+# built them, from which tag) and puts them on a draft release, as unsigned-*.zip.
+#
+# The draft is then signed and published by hand (docs/signing.md): tools/sign-release.sh,
+# on Windows with the owner's certificate, checks the attestations, signs the .exe in each
+# zip, builds and signs the installers, writes SHA256SUMS and replaces the draft's files.
+# A one-time code from Certum's SimplySign app is needed each time, so CI can't do it.
 #
 # Run by hand (Actions > Release > Run workflow, or `gh workflow run release.yml --ref
 # <branch>`), it's a dry run: it builds, tests and packages both architectures from that
@@ -61,6 +66,10 @@ jobs:
   build:
     name: Build Windows ${{ matrix.arch }}
     needs: check
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
     strategy:
       matrix:
         include:
@@ -135,6 +144,12 @@ jobs:
       - name: Test the installer
         run: .github/scripts/test-installer.sh "./lcd-notifications-$VERSION-windows-$ARCH-setup.exe" "$VERSION"
 
+      # On a dry run too, so tools/sign-release.sh --from-run can check it.
+      - name: Attest the zip
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: lcd-notifications-${{ env.VERSION }}-windows-${{ matrix.arch }}.zip
+
       - name: Upload
         uses: actions/upload-artifact@v7
         with:
@@ -145,7 +160,7 @@ jobs:
           if-no-files-found: error
 
   release:
-    name: Publish the release
+    name: Create the draft release
     needs: [check, build]
     if: github.event_name == 'push'
     runs-on: ubuntu-26.04
@@ -158,13 +173,15 @@ jobs:
           pattern: lcd-notifications-*
           merge-multiple: true
 
-      - name: Checksums
-        run: sha256sum lcd-notifications-*.zip lcd-notifications-*-setup.exe | tee SHA256SUMS
-
-      - name: Create the release
+      # Only the zips: tools/sign-release.sh builds the installers again around the
+      # signed .exe. "unsigned-" so a draft published by mistake says what it holds.
+      - name: Create the draft release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
+          for zip in lcd-notifications-*.zip; do
+            mv "$zip" "unsigned-$zip"
+          done
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --draft \
             --title "LCD Notifications ${{ needs.check.outputs.version }}" --generate-notes \
-            lcd-notifications-*.zip lcd-notifications-*-setup.exe SHA256SUMS
+            unsigned-lcd-notifications-*.zip

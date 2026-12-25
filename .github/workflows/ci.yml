@@ -192,6 +192,32 @@ jobs:
           version=$(sed -n 's/^project(LcdNotifications VERSION \([0-9.]*\) .*/\1/p' CMakeLists.txt)
           .github/scripts/test-installer.sh "./lcd-notifications-$version-windows-x64-setup.exe" "$version"
 
+      # tools/sign-release.sh's signing path (docs/signing.md), with a throwaway
+      # self-signed certificate trusted on this runner only: NSIS signs the
+      # uninstaller and the installer as it builds them. No timestamp, so no
+      # network.
+      - name: Make a test signing certificate
+        shell: pwsh
+        run: |
+          $cert = New-SelfSignedCertificate -Type CodeSigningCert -Subject "CN=LCD Notifications CI test" `
+            -CertStoreLocation Cert:\CurrentUser\My -NotAfter (Get-Date).AddDays(1)
+          Export-Certificate -Cert $cert -FilePath "$env:RUNNER_TEMP\test.cer" | Out-Null
+          Import-Certificate -FilePath "$env:RUNNER_TEMP\test.cer" -CertStoreLocation Cert:\LocalMachine\Root | Out-Null
+          "TEST_THUMBPRINT=$($cert.Thumbprint)" >> $env:GITHUB_ENV
+
+      - name: Sign the installer with it
+        run: |
+          version=$(sed -n 's/^project(LcdNotifications VERSION \([0-9.]*\) .*/\1/p' CMakeLists.txt)
+          signtool=$(ls -d "/c/Program Files (x86)/Windows Kits/10/bin/"*/x64/signtool.exe | sort -V | tail -n 1)
+          printf '@"%s" sign /sha1 %s /fd sha256 %%1\r\n' "$(cygpath -w "$signtool")" "$TEST_THUMBPRINT" \
+            > "$RUNNER_TEMP/sign.cmd"
+          SIGN_SCRIPT="$RUNNER_TEMP/sign.cmd" .github/scripts/build-installer.sh "$version" stage signed-setup.exe
+          MSYS_NO_PATHCONV=1 "$signtool" verify /pa /q signed-setup.exe
+          ./signed-setup.exe //S
+          dir="$(cygpath -u "$LOCALAPPDATA")/Programs/LCD Notifications"
+          MSYS_NO_PATHCONV=1 "$signtool" verify /pa /q "$(cygpath -w "$dir/uninstall.exe")"
+          "$dir/uninstall.exe" //S
+
       - name: Upload the app
         uses: actions/upload-artifact@v7
         with:

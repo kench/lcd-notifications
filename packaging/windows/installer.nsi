@@ -5,12 +5,18 @@
 ; upgrades it. Settings (registry, Credential Manager) are left alone, and kept
 ; on uninstall.
 ;
-;   makensis /DVERSION=0.2.0 /DSTAGE=<folder> [/DARCH=arm64] [/DOUTFILE=<setup.exe>] installer.nsi
+;   makensis /DVERSION=0.2.0 /DSTAGE=<folder> [/DARCH=arm64] [/DOUTFILE=<setup.exe>]
+;            [/DSIGN_SCRIPT=<sign.cmd>] installer.nsi
 ;
 ; STAGE holds lcd-notifications.exe, README.md, LICENSE and
 ; THIRD-PARTY-NOTICES.txt, as the release zip does. ARCH is the app's: x64
 ; (the default; it also runs on Windows on Arm, emulated) or arm64 (Windows
 ; on Arm only). Both install to the same place, so one replaces the other.
+;
+; SIGN_SCRIPT, if given, is a batch file that signs the file it's passed
+; (tools/sign-release.sh writes it): makensis runs it on the uninstaller and
+; then the installer, and fails if it does. Its path must have no spaces and no
+; quotes: makensis runs the command through cmd, which drops a leading quote.
 
 Unicode true
 ManifestDPIAware true
@@ -53,6 +59,10 @@ RequestExecutionLevel user
 
 Name "${APP_NAME}"
 OutFile "${OUTFILE}"
+!ifdef SIGN_SCRIPT
+  !uninstfinalize '${SIGN_SCRIPT} "%1"' = 0
+  !finalize '${SIGN_SCRIPT} "%1"' = 0
+!endif
 InstallDir "$LOCALAPPDATA\Programs\${APP_NAME}"
 InstallDirRegKey HKCU "${UNINSTALL_KEY}" "InstallLocation"
 BrandingText "${APP_NAME} ${VERSION}"

@@ -73,3 +73,9 @@ Testing/
 
 # vcpkg checkout (tools/fetch-vcpkg.sh)
 vendor/
+
+# Code-signing keys and certificates: never committed (docs/signing.md)
+*.pfx
+*.p12
+*.cer
+*.pvk
