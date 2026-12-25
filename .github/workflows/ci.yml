@@ -200,3 +200,60 @@ jobs:
             build/Release/lcd-notifications.exe
             lcd-notifications-*-setup.exe
           if-no-files-found: error
+
+  # The app built and tested natively on ARM64. The installer and releases are
+  # still x64 only (an x64 build runs under emulation on Windows on Arm).
+  # windows-11-arm has Visual Studio 2022, not 2026: see ci-windows-arm64.
+  windows-arm64:
+    name: Windows ARM64 (app and tests)
+    runs-on: windows-11-arm
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Fetch vcpkg
+        run: tools/fetch-vcpkg.sh
+
+      - name: Set up the vcpkg binary cache
+        run: |
+          mkdir -p .vcpkg-cache
+          echo "VCPKG_BINARY_SOURCES=clear;files,$(cygpath -m "$GITHUB_WORKSPACE")/.vcpkg-cache,readwrite" >> "$GITHUB_ENV"
+
+      - name: Cache vcpkg binaries
+        uses: actions/cache@v6
+        with:
+          path: .vcpkg-cache
+          key: vcpkg-${{ github.job }}-${{ hashFiles('vcpkg.json') }}
+          restore-keys: vcpkg-${{ github.job }}-
+
+      - name: Configure
+        run: cmake --preset=ci-windows-arm64
+
+      - name: Build
+        run: cmake --build build --config Release
+
+      # Includes lcdn_app, which starts the tray app and lets it quit itself.
+      - name: Test
+        run: ctest --test-dir build -C Release --output-on-failure
+
+      - name: Check the version and architecture
+        run: |
+          version=$(sed -n 's/^project(LcdNotifications VERSION \([0-9.]*\) .*/\1/p' CMakeLists.txt)
+          out=$(build/Release/lcd-notifications.exe --version | tr -d '\r')
+          test "$out" = "lcd-notifications $version" || { echo "::error::got: $out"; exit 1; }
+          # The PE header ("PE\0\0", then the machine type, 0xAA64 for ARM64)
+          # starts at the offset in bytes 60-63.
+          exe=build/Release/lcd-notifications.exe
+          pe=$(od -An -tu4 -j 60 -N 4 "$exe" | tr -d ' ')
+          header=$(od -An -tx1 -j "$pe" -N 6 "$exe" | tr -d ' \n')
+          test "$header" = "5045000064aa" || { echo "::error::not ARM64: $header"; exit 1; }
+
+      - name: Upload the app
+        uses: actions/upload-artifact@v7
+        with:
+          name: lcd-notifications-windows-arm64
+          path: build/Release/lcd-notifications.exe
+          if-no-files-found: error

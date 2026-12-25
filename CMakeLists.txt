@@ -1,10 +1,16 @@
 cmake_minimum_required(VERSION 3.31)
 
 # Windows release builds link everything statically (one .exe, no DLLs):
-# vcpkg's x64-windows-static triplet and the static MSVC runtime. Set before
-# project(), which runs the vcpkg toolchain.
+# vcpkg's x64-windows-static triplet (arm64-windows-static for ARM64: a Visual
+# Studio generator's ARM64 platform, or Ninja in an ARM64 developer prompt) and
+# the static MSVC runtime. Set before project(), which runs the vcpkg toolchain.
 if(WIN32 AND NOT DEFINED VCPKG_TARGET_TRIPLET)
-  set(VCPKG_TARGET_TRIPLET "x64-windows-static" CACHE STRING "")
+  string(TOLOWER "${CMAKE_GENERATOR_PLATFORM}$ENV{VSCMD_ARG_TGT_ARCH}" lcdn_arch)
+  if(lcdn_arch MATCHES "^arm64")
+    set(VCPKG_TARGET_TRIPLET "arm64-windows-static" CACHE STRING "")
+  else()
+    set(VCPKG_TARGET_TRIPLET "x64-windows-static" CACHE STRING "")
+  endif()
 endif()
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 

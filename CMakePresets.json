@@ -38,6 +38,16 @@
       "cacheVariables": {
         "LCDN_WARNINGS_AS_ERRORS": "ON"
       }
+    },
+    {
+      "name": "ci-windows-arm64",
+      "description": "GitHub Actions Windows on Arm: Visual Studio 2022 (the windows-11-arm image's), ARM64, static (arm64-windows-static), warnings as errors.",
+      "inherits": "vcpkg",
+      "generator": "Visual Studio 17 2022",
+      "architecture": "ARM64",
+      "cacheVariables": {
+        "LCDN_WARNINGS_AS_ERRORS": "ON"
+      }
     }
   ]
 }
