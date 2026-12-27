@@ -101,6 +101,11 @@ signtool=${SIGNTOOL:-$(ls -d "/c/Program Files (x86)/Windows Kits/10/bin/"*/x64/
   fail "no signtool.exe: install the Windows SDK's signing tools, or set SIGNTOOL"
 [ -f "${NSIS_HOME:-C:/Program Files (x86)/NSIS}/makensis.exe" ] ||
   fail "no makensis.exe: install NSIS, or set NSIS_HOME"
+# Windows' own tar (bsdtar) writes zips with / in their paths, as the format
+# requires. Windows PowerShell's Compress-Archive writes \, which other
+# systems' tools misread; Git Bash's tar can't write zips.
+bsdtar=$(cygpath -u "${SYSTEMROOT:-C:\Windows}")/System32/tar.exe
+[ -f "$bsdtar" ] || fail "no $bsdtar (Windows 10 1803 or later has it)"
 
 if [ -n "$run" ]; then
   echo "Signing $version from run $run (nothing will be uploaded)"
@@ -170,7 +175,15 @@ for arch in $archs; do
     got=$("$exe" --version | tr -d '\r')
     [ "$got" = "lcd-notifications $version" ] || fail "the signed app says: $got"
   fi
-  powershell "Compress-Archive -Path '$(winpath "$dir")' -DestinationPath '$(winpath "$out/$name.zip")'"
+  rm -f "$out/$name.zip"
+  MSYS_NO_PATHCONV=1 "$bsdtar" -a -c -f "$(winpath "$out/$name.zip")" -C "$(winpath "$work/$arch")" "$name" ||
+    fail "couldn't zip $dir"
+  entries=$(MSYS_NO_PATHCONV=1 "$bsdtar" -t -f "$(winpath "$out/$name.zip")") || fail "couldn't read $out/$name.zip"
+  case $entries in
+    *'\'*) fail "$out/$name.zip has \\ in its paths" ;;
+  esac
+  printf '%s\n' "$entries" | grep -qx "$name/lcd-notifications.exe" ||
+    fail "$out/$name.zip has no $name/lcd-notifications.exe"
 
   echo "Build and sign the installer"
   SIGN_SCRIPT=$sign_cmd .github/scripts/build-installer.sh "$version" "$dir" "$out/$name-setup.exe" "$arch"
