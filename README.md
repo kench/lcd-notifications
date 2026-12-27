@@ -7,7 +7,7 @@ OBS Studio, and to control both from the keypad.
 
 ## Status
 
-Version 0.4.0 shows what's playing and the state of OBS Studio:
+Version 0.4.1 shows what's playing and the state of OBS Studio:
 
 - **Now Playing:** title, artist, album and time from whatever player
   Windows knows of (Spotify, a browser, VLC...), with play/pause and
@@ -35,11 +35,15 @@ its driver itself.
 
 1. From the [Releases](https://github.com/kench/lcd-notifications/releases)
    page, download `lcd-notifications-<version>-windows-x64-setup.exe`
-   (`...-windows-arm64-setup.exe` on Windows on Arm) and run it. It installs for your account only, with no administrator prompt, into
+   (`...-windows-arm64-setup.exe` on Windows on Arm) and run it. It
+   installs for your account only, with no administrator prompt, into
    `%LOCALAPPDATA%\Programs\LCD Notifications`, and adds a Start menu
    shortcut. Running a newer one upgrades it, closing the app first.
-   The app isn't signed yet, so Windows SmartScreen may stop the installer:
-   choose **More info**, then **Run anyway**.
+   From 0.4.1 the app and installer are signed (the publisher is in the
+   file's **Properties → Digital Signatures**). Windows SmartScreen can
+   still stop a new download until the certificate has built up a
+   reputation: check the publisher under **More info**, then choose
+   **Run anyway**.
 2. It runs in the notification area (by the clock; it may be under the
    **^** arrow). Right-click the icon for the menu (what's playing, OBS's
    state, **Start at sign-in**, **OBS connection...**, **Chinese
